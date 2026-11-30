@@ -82,6 +82,10 @@ risk:
 logging:
   level: INFO               # DEBUG INFO WARNING ERROR
   trade_log: logs/trades.csv
+  # Journal, analytics and win rate count only trades opened at or after this
+  # UTC time (Trend Combo 4H went live). Older rows are kept; delete this line
+  # to show them again.
+  journal_start: "2026-11-30T15:25:00+00:00"
 
 # ── AI (Google Gemini) ──
 # Needs GEMINI_API_KEY in .env (get one at https://aistudio.google.com/apikey).

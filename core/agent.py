@@ -1121,6 +1121,15 @@ class Agent:
             "exit_note": (reason or "")[:300],
         }
 
+    def _add_trade(self, symbol: str, entry: dict, exit_ts, exit_price, pnl, reason):
+        """Add a closed trade to the journal. One opened before `journal_start`
+        stays in the trade log but is neither shown nor counted."""
+        replay = getattr(self.client, "offline_replay", False)
+        if not replay and self.s.journal_start and str(entry.get("entry_ts") or "") < self.s.journal_start:
+            return
+        self.trades.append(self._mk_trade(symbol, entry, exit_ts, exit_price, pnl, reason))
+        self.trades = self.trades[-self.trade_history_limit:]
+
     def _load_trades_from_log(self):
         """Rebuild the completed-trade ledger by pairing ENTRY→EXIT rows (per
         symbol), so history survives restarts — including on hosts with an
@@ -1159,11 +1168,9 @@ class Agent:
                         "reason": row.get("reason") or "",
                     }
                 elif ev == "EXIT" and sym in pending:
-                    self.trades.append(self._mk_trade(
-                        sym, pending[sym], row.get("ts"), float(row["price"]),
-                        float(row.get("pnl") or 0), row.get("reason")))
+                    self._add_trade(sym, pending[sym], row.get("ts"), float(row["price"]),
+                                    float(row.get("pnl") or 0), row.get("reason"))
                     del pending[sym]
-            self.trades = self.trades[-self.trade_history_limit:]
             # Preserve unmatched entries across restarts. A live exchange
             # position will be reconciled next; a position already closed by
             # its bracket will be completed from Delta fills.
@@ -1221,8 +1228,7 @@ class Agent:
             self.risk.register_pnl(pnl)
             self.equity_curve.append({"t": exit_ts, "equity": self.risk.equity})
             self.equity_curve = self.equity_curve[-500:]
-            self.trades.append(self._mk_trade(m.symbol, entry, exit_ts, exit_price, pnl, reason))
-            self.trades = self.trades[-self.trade_history_limit:]
+            self._add_trade(m.symbol, entry, exit_ts, exit_price, pnl, reason)
             m.open_trade = m.trail = None
             db.clear_position_bracket(m.symbol)
             self._feed("exit", f"[{m.symbol}] {entry['side'].upper()} @ {_round_price(exit_price)}  "
@@ -2135,9 +2141,7 @@ class Agent:
         self.equity_curve.append({"t": self._now(), "equity": self.risk.equity})
         self.equity_curve = self.equity_curve[-500:]
         if m.open_trade:
-            self.trades.append(self._mk_trade(
-                m.symbol, m.open_trade, self._now(), exit_price, pnl, why))
-            self.trades = self.trades[-self.trade_history_limit:]
+            self._add_trade(m.symbol, m.open_trade, self._now(), exit_price, pnl, why)
             m.open_trade = None
         m.trail = None
         db.clear_position_bracket(m.symbol)

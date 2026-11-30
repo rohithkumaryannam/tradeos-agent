@@ -72,6 +72,7 @@ class Settings:
     risk: RiskConfig = field(default_factory=RiskConfig)
     log_level: str = "INFO"
     trade_log: str = "logs/trades.csv"
+    journal_start: str = ""   # ISO UTC; older entries stay logged but unshown
     api_key: str = ""
     api_secret: str = ""
     ai_narrate: bool = True   # AI one-line explanations in the live feed
@@ -96,6 +97,7 @@ class Settings:
             risk=risk,
             log_level=c.get("logging", {}).get("level", "INFO"),
             trade_log=c.get("logging", {}).get("trade_log", "logs/trades.csv"),
+            journal_start=c.get("logging", {}).get("journal_start", ""),
             # .strip(): hosting dashboards (Render, Railway, ...) commonly add a
             # trailing newline when a value is pasted into a multi-line env var
             # box; an API key with a stray \n fails header validation outright.
