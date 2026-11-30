@@ -301,7 +301,7 @@ function Banners() {
       <${Button} size="sm" icon="copy" onClick=${() => { navigator.clipboard?.writeText(s.account_client_ip || ""); toast("IP copied", { tone: "up", icon: "check" }); }}>Copy IP</${Button}>
       <${Button} size="sm" icon="refresh" onClick=${() => act(() => api("/api/account/retry", { method: "POST" }), { ok: "Retrying Delta connection", refresh: false })}>Retry</${Button}></div>`);
   } else if (s.mode === "DELTA_DEMO" && s.account_status === "unavailable") {
-    out.push(html`<div class="banner down"><${Icon} name="wifiOff" size=${17} class="down" /><div class="grow"><b>Delta account unavailable.</b> ${s.account_error || "Entries are blocked until the account responds."}</div>
+    out.push(html`<div class="banner down"><${Icon} name="wifiOff" size=${17} class="down" /><div class="grow"><b>Delta account unavailable.</b> ${s.account_error || "Entries are blocked until the account responds."} Prices, positions and protection shown are the last ones read — check Delta before relying on them.</div>
       <${Button} size="sm" icon="refresh" onClick=${() => act(() => api("/api/account/retry", { method: "POST" }), { ok: "Retrying Delta connection", refresh: false })}>Retry</${Button}></div>`);
   }
   if (!s.running) out.push(html`<div class="banner down"><${Icon} name="stop" size=${17} class="down" /><div class="grow"><b>The bot is stopped.</b> No new signals, and local stop/target protection is off. Exchange brackets on Delta remain.</div><${Button} size="sm" variant="success solid" icon="play" onClick=${controls.start}>Start bot</${Button}></div>`);

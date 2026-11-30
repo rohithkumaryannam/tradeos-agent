@@ -55,8 +55,10 @@ export default function Positions() {
             <tbody>${orders.orders.map((o) => html`<tr><td><b>${o.symbol}</b></td><td><${Badge} tone=${o.side === "buy" ? "up" : "down"}>${o.side}</${Badge}></td>
               <td class="muted">${String(o.type || "").replace(/_/g, " ")}</td><td class="r num">${fmtPrice(o.price)}</td><td class="r num">${o.size}</td><td><${Badge}>${o.state}</${Badge}></td></tr>`)}</tbody></table></div>`}
       </${Card}>
-      <${Card} title="Exchange positions" sub=${s?.mode === "DELTA_DEMO" ? "As reported by Delta (account-wide)" : "Paper mode — no exchange account"} flush>
-        ${s?.mode !== "DELTA_DEMO" ? html`<${Empty} icon="globe" title="Simulated venue" body="Switch to Delta Demo in Settings to trade on the testnet account." />`
+      <${Card} title="Exchange positions" sub=${!s ? "" : s.mode === "DELTA_DEMO" ? "As reported by Delta (account-wide)" : "Paper mode — no exchange account"} flush>
+        ${!s ? html`<div class="card-body"><div class="skeleton" style="height:80px"></div></div>`
+          : s.mode !== "DELTA_DEMO" ? html`<${Empty} icon="globe" title="Simulated venue" body="Switch to Delta Demo in Settings to trade on the testnet account." />`
+          : s.account_status !== "live" ? html`<${Empty} icon="wifiOff" title="Can't read Delta" body="Exchange positions are unknown until the account responds. This does not mean you are flat." />`
           : !exch.length ? html`<${Empty} icon="check" title="Flat on Delta" body="No positions reported by the exchange." />`
           : html`<div class="table-wrap"><table class="t compact"><thead><tr><th>Market</th><th class="r">Size</th><th class="r">Entry</th><th class="r">Liquidation</th><th>Tracked</th></tr></thead>
             <tbody>${exch.map((p) => html`<tr><td><b>${p.symbol}</b></td><td class=${cx("r num", Number(p.size) > 0 ? "up" : "down")}>${p.size}</td><td class="r num">${fmtPrice(p.entry)}</td>
