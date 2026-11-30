@@ -678,21 +678,22 @@ def chart_data(symbol: str, resolution: str):
 
 @app.get("/api/orders")
 def open_orders():
-    with agent.lock:
-        if agent.s.mode == "PAPER":
-            return {"orders": [], "status": "simulated"}
-        if agent._acct["status"] != "live":
-            return JSONResponse({"error": "Delta account unavailable"}, status_code=503)
-        try:
-            orders = agent.client.get_orders()
-            return {"orders": [{"id": o.get("id"),
-                "symbol": o.get("product_symbol") or (o.get("product") or {}).get("symbol") or str(o.get("product_id")),
-                "side": o.get("side"), "type": o.get("stop_order_type") or o.get("order_type"),
-                "price": o.get("stop_price") or o.get("limit_price"),
-                "size": o.get("size"), "state": o.get("state")}
-                for o in orders if o.get("state") in ("open", "pending")], "status": "live"}
-        except Exception:
-            return JSONResponse({"error": "Could not verify open orders on Delta"}, status_code=503)
+    # No engine lock: this only reads. Holding it across a call to Delta would
+    # stall the trading cycle, and waiting for it would hang during outages.
+    if agent.s.mode == "PAPER":
+        return {"orders": [], "status": "simulated"}
+    if agent._acct["status"] != "live":
+        return JSONResponse({"error": "Delta account unavailable"}, status_code=503)
+    try:
+        orders = agent.client.get_orders()
+        return {"orders": [{"id": o.get("id"),
+            "symbol": o.get("product_symbol") or (o.get("product") or {}).get("symbol") or str(o.get("product_id")),
+            "side": o.get("side"), "type": o.get("stop_order_type") or o.get("order_type"),
+            "price": o.get("stop_price") or o.get("limit_price"),
+            "size": o.get("size"), "state": o.get("state")}
+            for o in orders if o.get("state") in ("open", "pending")], "status": "live"}
+    except Exception:
+        return JSONResponse({"error": "Could not verify open orders on Delta"}, status_code=503)
 
 
 @app.post("/api/account/retry")
@@ -1003,8 +1004,9 @@ def reset_paper():
 @app.get("/api/trades")
 def all_trades():
     """The full in-memory trade ledger (journal + analytics)."""
-    with agent.lock:
-        trades = list(agent.trades)
+    # No engine lock: records are only appended and this copy is atomic, so it
+    # never waits behind a cycle that is waiting on the exchange.
+    trades = list(agent.trades)
     return {"trades": trades, "count": len(trades)}
 
 

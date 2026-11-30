@@ -527,3 +527,33 @@ def test_lite_snapshot_never_hangs_behind_a_slow_cycle(tmp_path):
     a._last_lite = None
     BotRunner(a)._remember_snapshot()
     assert a._last_lite["markets"]
+
+
+def test_read_requests_do_not_wait_behind_a_slow_cycle(monkeypatch, tmp_path):
+    server = _server(monkeypatch, tmp_path)
+    client = TestClient(server.app)
+    agent = server.agent
+    holding, release = threading.Event(), threading.Event()
+
+    def slow_cycle():
+        with agent.lock:
+            holding.set()
+            release.wait(5)
+
+    worker = threading.Thread(target=slow_cycle, daemon=True)
+    worker.start()
+    assert holding.wait(1)
+    try:
+        started = time.time()
+        assert client.get("/api/trades").status_code == 200
+        assert client.get("/api/orders").json()["status"] == "simulated"
+        agent.s.mode = "DELTA_DEMO"
+        agent._acct = {**agent._acct, "status": "live"}
+        monkeypatch.setattr(agent.client, "get_orders", lambda: [
+            {"id": 1, "product_symbol": "BTCUSD", "state": "pending",
+             "side": "buy", "stop_price": "1", "size": 2}])
+        assert client.get("/api/orders").json()["orders"][0]["symbol"] == "BTCUSD"
+        assert time.time() - started < 2
+    finally:
+        release.set()
+        worker.join(2)
