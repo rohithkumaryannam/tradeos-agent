@@ -4,7 +4,7 @@ import { Button, Card, Badge, Seg, Select, Pnl, Empty, SideChip, DrawerFrame, Co
 import { useStore, openModal } from "../lib/store.js";
 import { fmtUsd, fmtPrice, fmtDur, fmtTime, fmtNum, isNum, tone, strategyLabel, download, toCSV, parseTs } from "../lib/util.js";
 
-export const REASON = { SL: ["Stop-loss", "down"], TP: ["Take-profit", "up"], manual: ["Manual", ""], strategy: ["Strategy exit", "info"], backtest: ["Backtest end", ""] };
+export const REASON = { SL: ["Stop-loss", "down"], TP: ["Take-profit", "up"], manual: ["Manual", ""], exchange: ["Closed on Delta", ""], strategy: ["Strategy exit", "info"], backtest: ["Backtest end", ""] };
 
 export function summarize(trades) {
   const n = trades.length;

@@ -198,6 +198,7 @@ class Agent:
             self._refresh_account(force=True)
             if self._acct["status"] == "live" and self._acct["usd"] is not None:
                 self._reseed_equity(self._acct["usd"])
+            self._restore_today_pnl()
         log.info("Agent ready | mode=%s strategy=%s %s %s",
                  settings.mode, settings.strategy_name,
                  ",".join(settings.symbols), settings.resolution)
@@ -354,6 +355,7 @@ class Agent:
                     self._reseed_equity(self._acct["usd"])
                     self._feed("mode", f"equity re-based on Delta balance "
                                         f"{self._acct['usd']:.2f} USD")
+                self._restore_today_pnl()
             else:
                 self._reseed_equity(self.s.risk.account_equity)
 
@@ -995,6 +997,15 @@ class Agent:
         self.risk.realized_today = 0.0
         self.equity_curve = [{"t": self._now(), "equity": equity}]
 
+    def _restore_today_pnl(self):
+        """Today's realized P&L from the trade log, so a restart doesn't zero
+        the dashboard's "Today" figure or the daily loss cap."""
+        today = self._now()[:10]
+        realized = sum(t["pnl"] for t in self.trades
+                       if str(t.get("exit_ts") or "").startswith(today))
+        self.risk.realized_today = realized
+        self.risk._day_start_equity = self.risk.equity - realized
+
     def _now(self):
         return datetime.fromtimestamp(self.clock(), timezone.utc).isoformat(timespec="seconds")
 
@@ -1047,11 +1058,26 @@ class Agent:
             return "SL"
         if "take-profit" in r or "take profit" in r:
             return "TP"
+        if "closed on exchange" in r:
+            return "exchange"
         if "manual" in r:
             return "manual"
         if "backtest" in r:
             return "backtest"
         return "strategy"
+
+    @staticmethod
+    def _exchange_exit_reason(side, entry, exit_price, sl, tp) -> str:
+        """Name the bracket leg behind a fill on Delta only if the price got at
+        least halfway to it. Otherwise (closed by hand on Delta, or a trigger
+        that filled far from its level) the cause is unknown."""
+        if sl is not None and tp is not None:
+            move = (exit_price - entry) if side == "long" else (entry - exit_price)
+            if move <= -0.5 * abs(entry - sl):
+                return "stop-loss filled on exchange"
+            if move >= 0.5 * abs(tp - entry):
+                return "take-profit filled on exchange"
+        return "closed on exchange"
 
     @staticmethod
     def _dur_s(a: str, b: str):
@@ -1068,6 +1094,9 @@ class Agent:
         r = round(move / stop_dist, 2) if stop_dist else None
         cv = e.get("contract_value") or 0.001 * entry
         notional = size * cv
+        if (reason or "").endswith("filled on exchange"):
+            # Re-judge logged rows too; older ones picked whichever leg was nearer.
+            reason = self._exchange_exit_reason(side, entry, exit_price, sl, e.get("tp"))
         return {
             "symbol": symbol,
             "entry_ts": e.get("entry_ts"), "exit_ts": exit_ts,
@@ -1177,12 +1206,8 @@ class Agent:
             base_per_contract = m.broker.contract_size
             move = (exit_price - entry["entry"]) if entry["side"] == "long" else (entry["entry"] - exit_price)
             pnl = move * base_per_contract * used
-            sl, tp = entry.get("sl"), entry.get("tp")
-            if sl is not None and tp is not None:
-                reason = ("stop-loss filled on exchange" if abs(exit_price - sl) <= abs(exit_price - tp)
-                          else "take-profit filled on exchange")
-            else:
-                reason = "closed on exchange"
+            reason = self._exchange_exit_reason(entry["side"], entry["entry"], exit_price,
+                                                entry.get("sl"), entry.get("tp"))
             exit_ts = exit_at.astimezone(timezone.utc).isoformat(timespec="seconds")
             self.risk.register_pnl(pnl)
             self.equity_curve.append({"t": exit_ts, "equity": self.risk.equity})

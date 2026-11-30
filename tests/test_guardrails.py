@@ -627,3 +627,45 @@ def test_exchange_fill_completes_unmatched_trade(tmp_path):
     assert a._record_exchange_exit(m)
     assert m.open_trade is None
     assert a.trades[-1]["reason"] == "SL"
+
+
+@pytest.mark.parametrize("side,exit_price,expected", [
+    ("short", 105.4, "SL"), ("short", 90.0, "TP"),
+    ("long", 94.8, "SL"), ("long", 110.0, "TP"),
+    # a short closed in profit, nowhere near either leg, is not a stop-loss
+    ("short", 95.0, "exchange"), ("long", 99.0, "exchange"),
+])
+def test_exchange_exit_is_only_named_when_price_supports_it(tmp_path, side, exit_price, expected):
+    a = agent(tmp_path)
+    sl, tp = (105.0, 60.0) if side == "short" else (95.0, 140.0)
+    if expected == "TP":
+        tp = exit_price
+    # the wording older logs carry for any exit nearer the stop than the target
+    trade = a._mk_trade("BTCUSD", {"entry": 100.0, "side": side, "size": 1, "sl": sl, "tp": tp},
+                        "2026-10-17T02:00:00+00:00", exit_price, 0.0, "stop-loss filled on exchange")
+    assert trade["reason"] == expected
+
+
+@pytest.mark.parametrize("mode_has_account", [True, False])
+def test_todays_pnl_survives_a_restart(tmp_path, monkeypatch, mode_has_account):
+    path = tmp_path / "trades.csv"
+    first = agent(tmp_path)
+    now = first._now()
+    for ts, pnl in (("2020-01-01T00:00:00+00:00", "-9.00"), (now, "-2.50")):
+        first.tlog.write("ENTRY", side="long", price="100", size=1, sl="95", tp="140", symbol="BTCUSD")
+        first.tlog.write("EXIT", side="long", price="95", pnl=pnl, reason="manual", symbol="BTCUSD")
+        rows = list(csv.DictReader(path.open()))
+        rows[-1]["ts"] = ts
+        with path.open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=rows[0].keys())
+            w.writeheader()
+            w.writerows(rows)
+
+    def refresh(self, force=False):
+        self._acct.update(status="live" if mode_has_account else "unavailable",
+                          usd=500.0 if mode_has_account else None)
+    monkeypatch.setattr(Agent, "_refresh_account", refresh)
+    a = Agent(Settings(mode="DELTA_DEMO", api_key="k", api_secret="s", symbols=["BTCUSD"],
+                       ai_narrate=False, trade_log=str(path)), client=broker_client())
+    assert a.risk.realized_today == -2.5
+    assert a.risk._day_start_equity == a.risk.equity + 2.5

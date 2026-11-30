@@ -5,7 +5,7 @@ import { useStore } from "../lib/store.js";
 import { fmtUsd, fmtNum, fmtDur, isNum, tone, parseTs, strategyLabel, groupBy } from "../lib/util.js";
 import { AreaChart } from "../lib/charts.js";
 import { cumulativePnl } from "../lib/widgets.js";
-import { summarize } from "./journal.js";
+import { REASON, summarize } from "./journal.js";
 
 function Bars({ items, fmt = (v) => fmtUsd(v, { sign: true }), labelWidth }) {
   const max = Math.max(1e-9, ...items.map((i) => Math.abs(i.value)));
@@ -123,7 +123,7 @@ export default function Analytics() {
   const holdItems = buckets.map(([label, lo, hi]) => { const v = trades.filter((t) => isNum(t.duration_s) && t.duration_s >= lo && t.duration_s < hi); return { label, value: v.reduce((a, t) => a + Number(t.pnl), 0), sub: `${v.length}` }; });
   const rBins = [[-99, -1.5, "≤-1.5"], [-1.5, -0.75, "-1"], [-0.75, -0.25, "-0.5"], [-0.25, 0.25, "0"], [0.25, 0.75, "0.5"], [0.75, 1.5, "1"], [1.5, 2.5, "2"], [2.5, 4, "3"], [4, 6, "5"], [6, 99, "6+"]];
   const rCols = rBins.map(([lo, hi, label]) => { const n = trades.filter((t) => isNum(t.r) && t.r >= lo && t.r < hi).length; return { label, value: n, color: lo >= 0.25 ? "var(--up)" : hi <= -0.25 ? "var(--down)" : "var(--text-3)", title: `${label}R: ${n} trades` }; });
-  const reasons = Object.entries(groupBy(trades, "reason")).map(([k, v]) => ({ label: { SL: "Stop-loss", TP: "Take-profit", manual: "Manual", strategy: "Strategy exit" }[k] || k, value: v.reduce((a, t) => a + Number(t.pnl), 0), sub: `${v.length}` }));
+  const reasons = Object.entries(groupBy(trades, "reason")).map(([k, v]) => ({ label: REASON[k]?.[0] || k, value: v.reduce((a, t) => a + Number(t.pnl), 0), sub: `${v.length}` }));
   const sideStats = ["long", "short"].map((sd) => ({ sd, ...summarize(trades.filter((t) => t.side === sd)) }));
   const tips = insights(trades, sum);
 
