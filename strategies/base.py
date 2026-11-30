@@ -33,6 +33,12 @@ class Signal:
     max_entry_deviation: float | None = None
     # Explicit opt-in: legacy strategies retain exchange-bracket-only exits.
     exit_with_bracket: bool = False
+    # Set for a stop-only trade with a moving stop: {"setup", "risk_per_unit",
+    # "signal_time"}. No take-profit; the stop sits risk_per_unit from the fill
+    # and follows the strategy's trailing_stop(candles, position).
+    trail: dict | None = None
+    # Unix seconds after which a live entry on this signal is too late.
+    valid_until: float | None = None
 
 
 class BaseStrategy(ABC):

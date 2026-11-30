@@ -8,14 +8,15 @@ import { navigate, controls, Link } from "../app.js";
 
 export function protectionBadge(p) {
   if (!p) return null;
-  if (p === "exchange") return html`<${Badge} tone="up" title="Stop-loss and take-profit are resting on Delta">On exchange</${Badge}>`;
+  if (p === "exchange") return html`<${Badge} tone="up" title="The protective orders are resting on Delta">On exchange</${Badge}>`;
   if (p === "local") return html`<${Badge} tone="warn" title="Enforced by the bot loop only while it runs">Local only</${Badge}>`;
   return html`<${Badge} tone="down">Unprotected</${Badge}>`;
 }
 
 export function rMultiple(p, price) {
-  if (!p?.entry || !p?.sl || !isNum(price)) return null;
-  const risk = Math.abs(p.entry - p.sl);
+  const stop = p?.initial_sl || p?.sl; // a trailing trade's stop moves; its risk doesn't
+  if (!p?.entry || !stop || !isNum(price)) return null;
+  const risk = Math.abs(p.entry - stop);
   if (!risk) return null;
   const move = p.side === "long" ? price - p.entry : p.entry - price;
   return move / risk;

@@ -200,15 +200,29 @@ class DeltaClient:
             body["limit_price"] = str(limit_price)
         if reduce_only:
             body["reduce_only"] = True
-        if bracket_stop_loss_price is not None and bracket_take_profit_price is not None:
+        if bracket_stop_loss_price is not None:
+            # a take-profit leg is optional: trailing-stop trades send none
             body["bracket_stop_loss_price"] = str(bracket_stop_loss_price)
-            body["bracket_take_profit_price"] = str(bracket_take_profit_price)
+            if bracket_take_profit_price is not None:
+                body["bracket_take_profit_price"] = str(bracket_take_profit_price)
             body["bracket_stop_trigger_method"] = bracket_stop_trigger_method
         return self._request("POST", ENDPOINTS["orders"], body=body, signed=True)
 
     def cancel_order(self, order_id: int, product_id: int) -> dict:
         body = {"id": order_id, "product_id": product_id}
         return self._request("DELETE", ENDPOINTS["orders"], body=body, signed=True)
+
+    def move_stop(self, product_id: int, symbol: str, stop_price: float) -> dict:
+        """Re-price the resting stop-loss order in place (PUT /v2/orders), so
+        the position is never without a stop while it moves."""
+        orders = self._request("GET", ENDPOINTS["orders"], params={"product_ids": product_id}, signed=True)
+        leg = next((o for o in (orders or []) if o.get("state") == "pending"
+                    and o.get("stop_order_type") == "stop_loss_order"), None)
+        if leg is None:
+            raise DeltaError(f"no resting stop-loss order to move for {symbol}")
+        body = {"id": leg["id"], "product_id": product_id, "product_symbol": symbol,
+                "size": leg.get("size"), "stop_price": str(stop_price)}
+        return self._request("PUT", ENDPOINTS["orders"], body=body, signed=True)
 
     def has_bracket(self, product_id: int) -> bool:
         """True if a stop_loss_order AND take_profit_order are both resting

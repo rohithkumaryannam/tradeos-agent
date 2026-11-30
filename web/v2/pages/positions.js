@@ -50,7 +50,7 @@ export default function Positions() {
         actions=${html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${load} loading=${loading} />`}>
         ${ordersErr ? html`<div class="card-body"><${Callout} tone="warn">${ordersErr}</${Callout}></div>`
           : !orders ? html`<div class="card-body"><div class="skeleton" style="height:80px"></div></div>`
-          : !orders.orders?.length ? html`<${Empty} icon="list" title=${orders.status === "simulated" ? "No exchange orders in paper mode" : "No open orders"} body="Each live position should show a stop-loss and a take-profit here." />`
+          : !orders.orders?.length ? html`<${Empty} icon="list" title=${orders.status === "simulated" ? "No exchange orders in paper mode" : "No open orders"} body="Each live position should show a stop-loss here, plus a take-profit unless its stop trails." />`
           : html`<div class="table-wrap"><table class="t compact"><thead><tr><th>Market</th><th>Side</th><th>Type</th><th class="r">Price</th><th class="r">Size</th><th>State</th></tr></thead>
             <tbody>${orders.orders.map((o) => html`<tr><td><b>${o.symbol}</b></td><td><${Badge} tone=${o.side === "buy" ? "up" : "down"}>${o.side}</${Badge}></td>
               <td class="muted">${String(o.type || "").replace(/_/g, " ")}</td><td class="r num">${fmtPrice(o.price)}</td><td class="r num">${o.size}</td><td><${Badge}>${o.state}</${Badge}></td></tr>`)}</tbody></table></div>`}

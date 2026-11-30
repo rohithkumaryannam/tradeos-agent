@@ -12,9 +12,9 @@ market:
   # still sharing the account's equity and deterministic risk controls.
   # Delta testnet currently has no BNBUSD contract; 1000SHIBUSD fills that slot.
   symbol: [BTCUSD, ETHUSD, XRPUSD, DOGEUSD, ADAUSD, SOLUSD]
-  resolution: "15m"    # base feed for BTC EMA 15m; other assignments fetch
-                        # their own configured timeframe independently
-  lookback: 300        # how many recent candles to pull each cycle
+  resolution: "4h"     # base feed (Trend Combo 4H trades closed 4h candles);
+                        # a coin on another timeframe fetches its own candles
+  lookback: 1000       # recent candles per cycle; long enough for EMA200 to settle
 
 loop:
   poll_seconds: 15     # closed-candle strategies; protects API quota across 7 products
@@ -23,68 +23,39 @@ execution:
   shadow_paper: false  # Delta-only: no simulated strategy execution lanes
 
 # ── Strategy selection ──
-# Every installed live strategy runs in the same combo, fetching its own
-# candles independently (see strategies/combo.py) so they don't have to
-# share one resolution. Each strategy is restricted to one unique Delta
-# product, preventing strategies from merging or reversing each other's
-# positions. Trade journal/analytics tag each by `tag` for comparison.
+# Every coin has its own slot in the combo. A live Delta account has one net
+# position per symbol, so each slot owns exactly one product.
 #
-# As of 2026-11-16 EVERY coin runs donchian_breakout, at the user's
-# request (BTC/ETH/ADA had been switched through the dashboard's per-coin
-# panel first; this file now matches live so a config-revision bump can't
-# silently revert those dashboard overrides). Tags are unchanged from
-# earlier assignments so trade history and risk caps stay attributable:
-# `mean_reversion` is ETH's slot, `btc_bms` is ADA's, `darkknight_sol` is
-# SOL's — none of those tags runs its namesake strategy any more.
+# Since 2026-11-30, at the user's request:
+#   - BTC, ETH, SOL run trend_combo_4h (strategies/trend_combo_4h.py): Donchian
+#     20-candle breakout (long only, 4 x ATR) plus RSI trend pullback (long and
+#     short, 3 x ATR) on closed 4h candles. Stop only: it trails and there is no
+#     take-profit. Entries are skipped if more than 15 minutes late.
+#   - XRP, DOGE, ADA are switched off (`enabled: false`): no new entries. A
+#     position already open keeps its exchange stop-loss and take-profit.
+#   - A position opened by the previous strategy is left on its own bracket;
+#     the new strategy does not move its stop.
 #
-#   - donchian_breakout: 15m volume-confirmed channel breakout, 20-bar entry
-#     channel, ADX>20 filter, stop = 2 x ATR. IMPORTANT, corrected 2026-11-15:
-#     live, the strategy's trailing channel-cross exit is IGNORED once an
-#     exchange bracket is confirmed (core/agent.py: "exchange bracket owns
-#     the exit"), so the only live exits are the stop and the take-profit.
-#     `fallback_tp_mult` is therefore the real reward:risk, not a far-away
-#     fallback as the strategy's docstring (and earlier notes here) said.
-#     Evidence on TP multiple: a 1-year, 15m, fee+slippage backtest in the
-#     live-faithful (bracket-only) mode lost money on BTC/XRP/DOGE/SOL at
-#     every TP tried, but 8x lost far less than 2x on every coin (BTC -9.8%
-#     vs -61%, fewer trades -> less fee drag); only DOGE's last-30% holdout
-#     was positive (+1.7%, PF 1.05). Live: BTC at 8x is +$22.6 over 7 trades
-#     since Nov 5 (3 winners, all shorts in the November selloff — too
-#     small/regime-specific to count as edge). Live BTC/ETH/ADA ran the default
-#     8x; XRP/DOGE/SOL carried the 1:2 (2.0) override the user set on
-#     2026-10-24 and were moved to 8x on 2026-11-16 (backtest: 2x was the
-#     weakest setting there). All six coins now run 8x.
-#   - Earlier history, for context: donchian_btc at 2x lost -$11.15 over 33
-#     live trades (PF 0.54); BTC then ran mastermind 2026-10-31..11-05
-#     (38 trades, +$3.49 before fees, roughly breakeven), and the user moved
-#     it back to Donchian at 8x. ETH's mean_reversion (4 trades, +$1.86) and
-#     ADA's btc_bms (9 trades, +$3.19 but -$2.33 since Oct 31) were tiny
-#     samples when replaced.
-#   - Installed but not assigned to any coin (selectable per coin in the
-#     dashboard): mastermind (NY 12AM-4AM opening-range breakout with
-#     invalidation/re-arm; see strategies/mastermind.py), mean_reversion,
-#     btc_bms, darkknight_sol, time_series_momentum, and `paused` (no-op;
-#     stops new entries on a symbol without disturbing an open position's
-#     exchange bracket — unlike removing the symbol from market.symbol).
+# Keep a 4h slot first: the first slot sets the combo's base timeframe.
 #
-# A live Delta account has one net position per symbol. The `symbols` field on
-# each sub-strategy gives it exclusive ownership of its product, so all active
-# strategies can hold live Delta positions concurrently when setups trigger.
+# History: all coins ran donchian_breakout (15m, fixed 2 x ATR stop, 8x target)
+# from 2026-11-16. Its 1-year fee+slippage backtest lost money on BTC, XRP,
+# DOGE and SOL at every target tried.
 strategy:
   name: combo
   params:
     subs:
-      - { name: donchian_breakout, tag: donchian_btc, symbols: [BTCUSD], params: { fallback_tp_mult: 8.0 } }
-      - { name: donchian_breakout, tag: mean_reversion, symbols: [ETHUSD], params: { fallback_tp_mult: 8.0 } }
-      - { name: donchian_breakout, tag: donchian_xrp, symbols: [XRPUSD], params: { fallback_tp_mult: 8.0 } }
-      - { name: donchian_breakout, tag: donchian_breakout, symbols: [DOGEUSD], params: { fallback_tp_mult: 8.0 } }
-      - { name: donchian_breakout, tag: btc_bms, symbols: [ADAUSD], params: { fallback_tp_mult: 8.0 } }
-      - { name: donchian_breakout, tag: darkknight_sol, symbols: [SOLUSD], params: { fallback_tp_mult: 8.0 } }
+      - { name: trend_combo_4h, tag: trend_combo_btc, symbols: [BTCUSD] }
+      - { name: trend_combo_4h, tag: trend_combo_eth, symbols: [ETHUSD] }
+      - { name: trend_combo_4h, tag: trend_combo_sol, symbols: [SOLUSD] }
+      - { name: donchian_breakout, tag: donchian_xrp, symbols: [XRPUSD], enabled: false, params: { fallback_tp_mult: 8.0 } }
+      - { name: donchian_breakout, tag: donchian_breakout, symbols: [DOGEUSD], enabled: false, params: { fallback_tp_mult: 8.0 } }
+      - { name: donchian_breakout, tag: btc_bms, symbols: [ADAUSD], enabled: false, params: { fallback_tp_mult: 8.0 } }
 
 # ── Risk engine (applies to every trade) ──
 risk:
   account_equity: 10000.0   # starting equity for PAPER mode (USD)
-  risk_per_trade_pct: 0.5   # hard ceiling; each strategy has a lower/equal cap below
+  risk_per_trade_pct: 1.0   # hard ceiling; each strategy has a lower/equal cap below
   stop_loss_pct: 1.0        # stop-loss distance from entry (%) — every trade still gets one
   take_profit_pct: 2.0      # take-profit distance from entry (%) — 1:2 risk:reward
   # Every limit below is lifted (set very high) so the bot can take any number
@@ -98,14 +69,15 @@ risk:
   max_consecutive_losses: 100000 # pause a strategy after this many consecutive losses — effectively unlimited
   strategy_cooldown_minutes: 240 # automatic strategy pause duration (irrelevant while the above is unlimited)
   min_reward_risk: 1.5       # reject entries offering less than 1.5R
-  max_stop_distance_pct: 5.0 # reject abnormally wide or malformed stops
+  max_stop_distance_pct: 50.0 # reject abnormally wide or malformed stops (4h ATR stops
+                             # run wide: 8-14% on 2026-11-30, far wider after spikes)
   strategy_risk_pct:         # percent of current account equity per new trade
-    donchian_btc: 0.25
+    trend_combo_btc: 1.0
+    trend_combo_eth: 1.0
+    trend_combo_sol: 1.0
     donchian_xrp: 0.25
-    mean_reversion: 0.25
     donchian_breakout: 0.25
     btc_bms: 0.25
-    darkknight_sol: 0.25
 
 logging:
   level: INFO               # DEBUG INFO WARNING ERROR

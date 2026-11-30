@@ -27,7 +27,7 @@ class TradePlan:
     side: str            # "long" | "short"
     entry: float
     stop_loss: float
-    take_profit: float
+    take_profit: float | None   # None: stop-only trade with a trailing stop
     size_contracts: int  # number of contracts/lots
     notional: float      # USD exposure
     leverage: float
@@ -89,7 +89,7 @@ class RiskEngine:
         stop_loss: float | None = None, take_profit: float | None = None,
         open_notional: float = 0.0, open_risk: float = 0.0,
         open_positions: int = 0, same_direction_positions: int = 0,
-        risk_pct: float | None = None,
+        risk_pct: float | None = None, stop_only: bool = False,
     ) -> TradePlan:
         """
         contract_value = USD value represented by 1 contract at price `entry`.
@@ -98,6 +98,8 @@ class RiskEngine:
 
         If stop_loss/take_profit are given (strategy-set prices), they override
         the config % bracket, and sizing is computed off that stop distance.
+        stop_only is for trailing-stop strategies: a stop and no target, so
+        there is no reward:risk ratio to check.
         """
         def reject(reason):
             return TradePlan(side, entry, 0, 0, 0, 0, 0, ok=False, reject_reason=reason)
@@ -114,17 +116,24 @@ class RiskEngine:
             return reject("maximum open positions reached")
         if same_direction_positions >= self.cfg.max_same_direction_positions:
             return reject("same-direction crypto exposure limit reached")
-        if (stop_loss is None) != (take_profit is None):
+        if stop_only:
+            if stop_loss is None or take_profit is not None:
+                return reject("a stop-only trade needs a stop-loss and no take-profit")
+        elif (stop_loss is None) != (take_profit is None):
             return reject("both stop-loss and take-profit are required")
         ok, why = self.can_trade()
-        if stop_loss is not None and take_profit is not None:
+        if stop_only or (stop_loss is not None and take_profit is not None):
             sl, tp = stop_loss, take_profit
         else:
             sl, tp = self.compute_sl_tp(side, entry)
 
-        if not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in (sl, tp)):
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0
+                   for v in ((sl,) if stop_only else (sl, tp))):
             return reject("invalid bracket prices")
-        if not (sl < entry < tp if side == "long" else tp < entry < sl):
+        if stop_only:
+            if not (sl < entry if side == "long" else entry < sl):
+                return reject("stop must be on the losing side of entry")
+        elif not (sl < entry < tp if side == "long" else tp < entry < sl):
             return reject("stop and target must bracket entry in the trade direction")
 
         if not ok:
@@ -136,13 +145,12 @@ class RiskEngine:
                 or effective_risk_pct > self.cfg.risk_per_trade_pct):
             return reject("invalid strategy risk cap")
         stop_distance = abs(entry - sl)
-        reward_distance = abs(tp - entry)
         if stop_distance / entry * 100 > self.cfg.max_stop_distance_pct:
             return reject("stop distance exceeds configured maximum")
         # tiny tolerance: a strategy that targets exactly the configured
         # minimum (a common case) shouldn't get rejected by float rounding
         # noise in its own stop/target arithmetic.
-        if reward_distance / stop_distance < self.cfg.min_reward_risk - 1e-9:
+        if tp is not None and abs(tp - entry) / stop_distance < self.cfg.min_reward_risk - 1e-9:
             return reject("reward-to-risk ratio below configured minimum")
 
         risk_usd = min(self.equity * (effective_risk_pct / 100),

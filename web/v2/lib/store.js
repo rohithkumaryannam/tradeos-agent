@@ -147,7 +147,7 @@ function processFeed(feed, patch) {
 }
 export function eventTitle(e) {
   return ({ entry: "Position opened", exit: "Position closed", reject: "Entry rejected", risk: "Risk", error: "Error",
-    bracket: "Bracket warning", strategy: "Strategy changed", mode: "Engine", bot: "Bot", pending: "Signal awaiting confirmation",
+    bracket: "Bracket warning", trail: "Stop moved", strategy: "Strategy changed", mode: "Engine", bot: "Bot", pending: "Signal awaiting confirmation",
     account: "Account", reconcile: "Reconciled" })[e] || (e ? e[0].toUpperCase() + e.slice(1) : "Event");
 }
 export function eventIcon(e) { return NOTIFY_ICON[e] || "info"; }

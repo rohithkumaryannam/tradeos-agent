@@ -73,6 +73,8 @@ class Market:
     last_rejected_entry: tuple | None = None
     last_reconcile_fingerprint: tuple | None = None
     reconciled: bool = False  # False until the first exchange sync since boot
+    trail: dict | None = None  # open stop-only trade: setup, risk, signal time
+    trail_failed: float | None = None  # stop price Delta last refused
 
 
 @dataclass
@@ -1067,11 +1069,16 @@ class Agent:
         return "strategy"
 
     @staticmethod
-    def _exchange_exit_reason(side, entry, exit_price, sl, tp) -> str:
+    def _exchange_exit_reason(side, entry, exit_price, sl, tp, stop_now=None) -> str:
         """Name the bracket leg behind a fill on Delta only if the price got at
         least halfway to it. Otherwise (closed by hand on Delta, or a trigger
         that filled far from its level) the cause is unknown."""
-        if sl is not None and tp is not None:
+        if sl is not None and tp is None:
+            # stop-only trade: judge against where the trailing stop had got to
+            sign = 1 if side == "long" else -1
+            if sign * (exit_price - (stop_now or sl)) <= 0.25 * abs(entry - sl):
+                return "stop-loss filled on exchange"
+        elif sl is not None:
             move = (exit_price - entry) if side == "long" else (entry - exit_price)
             if move <= -0.5 * abs(entry - sl):
                 return "stop-loss filled on exchange"
@@ -1094,7 +1101,7 @@ class Agent:
         r = round(move / stop_dist, 2) if stop_dist else None
         cv = e.get("contract_value") or 0.001 * entry
         notional = size * cv
-        if (reason or "").endswith("filled on exchange"):
+        if (reason or "").endswith("filled on exchange") and e.get("tp"):
             # Re-judge logged rows too; older ones picked whichever leg was nearer.
             reason = self._exchange_exit_reason(side, entry, exit_price, sl, e.get("tp"))
         return {
@@ -1206,15 +1213,17 @@ class Agent:
             base_per_contract = m.broker.contract_size
             move = (exit_price - entry["entry"]) if entry["side"] == "long" else (entry["entry"] - exit_price)
             pnl = move * base_per_contract * used
+            trail = self._trail_for(m, entry["side"])
             reason = self._exchange_exit_reason(entry["side"], entry["entry"], exit_price,
-                                                entry.get("sl"), entry.get("tp"))
+                                                entry.get("sl"), entry.get("tp"),
+                                                (trail or {}).get("stop"))
             exit_ts = exit_at.astimezone(timezone.utc).isoformat(timespec="seconds")
             self.risk.register_pnl(pnl)
             self.equity_curve.append({"t": exit_ts, "equity": self.risk.equity})
             self.equity_curve = self.equity_curve[-500:]
             self.trades.append(self._mk_trade(m.symbol, entry, exit_ts, exit_price, pnl, reason))
             self.trades = self.trades[-self.trade_history_limit:]
-            m.open_trade = None
+            m.open_trade = m.trail = None
             db.clear_position_bracket(m.symbol)
             self._feed("exit", f"[{m.symbol}] {entry['side'].upper()} @ {_round_price(exit_price)}  "
                                f"PnL {pnl:+.2f}  ({reason})")
@@ -1818,6 +1827,66 @@ class Agent:
                 lane.last_evaluated = self._now()
                 log.warning("paper strategy lane %s failed: %s", key, e)
 
+    # ── trailing stops ──
+    def _trail_for(self, m: Market, side: str) -> dict | None:
+        """Trail state of the open stop-only trade on this market, from memory
+        or (after a restart) the saved bracket. None for any other trade."""
+        if m.trail is None:
+            saved = db.load_position_bracket(m.symbol)
+            if saved and saved.get("trail") and saved.get("side") == side:
+                m.trail = {**saved["trail"], "stop": saved.get("stop_loss")}
+        return m.trail if m.trail and m.trail.get("side") == side else None
+
+    def _trail_target(self, m: Market, candles: list) -> float | None:
+        """Where the strategy now wants the open trade's stop; None when it
+        does not trail. Never looser than the stop already in place."""
+        pos = m.broker.position
+        trail = self._trail_for(m, pos.side) if pos else None
+        if not trail or not hasattr(m.strategy, "trailing_stop"):
+            return None
+        sec = _RES_SECONDS.get(self.s.resolution, 300)
+        closed = [c for c in candles if float(c["time"]) + sec <= self.clock()]
+        target = m.strategy.trailing_stop(closed, {**trail, "entry": pos.entry})
+        if target is None or not math.isfinite(target) or target <= 0:
+            return None
+        if pos.stop_loss is not None:
+            target = (max if pos.side == "long" else min)(target, pos.stop_loss)
+        return target
+
+    def _manage_trailing_stop(self, m: Market, candles: list, price: float) -> Outcome | None:
+        if not self.execution_enabled:
+            return None
+        target = self._trail_target(m, candles)
+        if target is None:
+            return None
+        pos = m.broker.position
+        sign = 1 if pos.side == "long" else -1
+        old = pos.stop_loss
+        moved = old is None or sign * (target - old) > max(getattr(m.broker, "tick_size", 0), old * 1e-6)
+        if sign * (price - target) <= 0:
+            if pos.bracket_confirmed and not moved:
+                return None  # the stop resting on Delta is already there; it closes the trade
+            # Price is already through the new stop (bot was down, or Delta
+            # refused the move): a resting order there would have filled.
+            return self._do_exit(m, price, "trailing stop-loss hit")
+        if not moved:
+            return None
+        try:
+            m.broker.update_stop(target)
+        except Exception as e:
+            log.warning("could not move %s stop to %s: %s", m.symbol, target, e)
+            if m.trail_failed != target:
+                m.trail_failed = target
+                self._feed("error", f"[{m.symbol}] could not move the stop to {_round_price(target)}; "
+                                    f"it stays at {_round_price(old)} and the bot closes the trade "
+                                    f"itself if price crosses the new level ({str(e)[:120]})")
+            return None
+        m.trail["stop"] = m.broker.position.stop_loss
+        db.save_position_bracket(m.symbol, {"stop_loss": m.trail["stop"]})
+        self._feed("trail", f"[{m.symbol}] trailing stop {_round_price(old)} -> "
+                            f"{_round_price(m.trail['stop'])}")
+        return None
+
     def _data_issue(self, m: Market) -> str:
         if m.last_error:
             return m.last_error
@@ -1867,6 +1936,9 @@ class Agent:
             if bracket:
                 _, exit_price, why = bracket
                 return self._do_exit(m, exit_price, why)
+            trailed = self._manage_trailing_stop(m, candles, price)
+            if trailed:
+                return trailed
 
         pos_side = m.broker.position.side if m.broker.position else None
         signal_candles = candles
@@ -1905,6 +1977,9 @@ class Agent:
 
         # entries
         if sig.action in (Action.ENTER_LONG, Action.ENTER_SHORT) and pos_side is None:
+            if sig.valid_until is not None and self.clock() > sig.valid_until:
+                m.pending = None
+                return Outcome("hold", f"{sig.reason}: too late to enter; waiting for the next close")
             issue = self._data_issue(m)
             if issue or self.entries_paused:
                 m.pending = None
@@ -1994,8 +2069,13 @@ class Agent:
             1 for market in self.markets.values()
             if market.broker.position and market.broker.position.side == side
         )
+        stop_loss = sig.stop_loss
+        if sig.trail:
+            # the stop belongs a fixed distance from the price actually paid
+            stop_loss = price - (1 if side == "long" else -1) * sig.trail["risk_per_unit"]
         plan = self.risk.size_position(side, price, contract_value=cv,
-                                       stop_loss=sig.stop_loss, take_profit=sig.take_profit,
+                                       stop_loss=stop_loss, take_profit=sig.take_profit,
+                                       stop_only=bool(sig.trail),
                                        open_notional=portfolio["notional"], open_risk=portfolio["stop_risk"],
                                        open_positions=portfolio["positions"],
                                        same_direction_positions=same_direction,
@@ -2021,10 +2101,13 @@ class Agent:
         # Delta's resting bracket is missing/incomplete (e.g. a leg gets
         # silently cancelled for violating margin/liquidation bounds), so
         # the position keeps local protection even across a restart.
+        trail = {**sig.trail, "side": side, "strategy": strat} if sig.trail else None
+        m.trail = {**trail, "stop": plan.stop_loss} if trail else {}
+        m.trail_failed = None
         db.save_position_bracket(m.symbol, {
             "side": side, "entry": price,
             "stop_loss": plan.stop_loss, "take_profit": plan.take_profit,
-            "strategy": strat,
+            "strategy": strat, "trail": trail,
         })
         if isinstance(m.broker, DeltaBroker) and not m.broker.position.bracket_confirmed:
             self._feed("bracket",
@@ -2032,10 +2115,11 @@ class Agent:
                        f"entry (a leg may have been rejected, e.g. for violating margin/"
                        f"liquidation bounds) — falling back to local stop/target protection, "
                        f"which only works while this process keeps running.")
+        target = "trailing, no TP" if trail else f"TP {_round_price(plan.take_profit)}"
         self._feed("entry", f"[{m.symbol}/{strat}] {side.upper()} {plan.size_contracts}c @ {_round_price(price)} "
-                            f"SL {_round_price(plan.stop_loss)} TP {_round_price(plan.take_profit)}")
+                            f"SL {_round_price(plan.stop_loss)} {target}")
         self._narrate(f"Opened {m.symbol} {side.upper()} {plan.size_contracts} contracts @ {_round_price(price)}, "
-                      f"SL {_round_price(plan.stop_loss)}, TP {_round_price(plan.take_profit)}. Signal: {sig.reason}")
+                      f"SL {_round_price(plan.stop_loss)}, {target}. Signal: {sig.reason}")
         self.tlog.write("ENTRY", side=side, price=_price_str(price),
                         size=plan.size_contracts, sl=_price_str(plan.stop_loss),
                         tp=_price_str(plan.take_profit), equity=f"{self.risk.equity:.2f}",
@@ -2055,6 +2139,7 @@ class Agent:
                 m.symbol, m.open_trade, self._now(), exit_price, pnl, why))
             self.trades = self.trades[-self.trade_history_limit:]
             m.open_trade = None
+        m.trail = None
         db.clear_position_bracket(m.symbol)
         self._feed("exit", f"[{m.symbol}] {side.upper()} @ {_round_price(exit_price)}  PnL {pnl:+.2f}  ({why})")
         self.tlog.write("EXIT", side=side, price=_price_str(exit_price),
@@ -2075,10 +2160,12 @@ class Agent:
             units = p.notional / p.entry
             notional += abs(units * price)
             unrealized += units * (price - p.entry) * (1 if p.side == "long" else -1)
-            if p.stop_loss is None or p.take_profit is None:
+            if p.stop_loss is None or (p.take_profit is None and not p.stop_only):
                 unprotected += 1
             else:
-                stop_risk += abs(p.entry - p.stop_loss) * units
+                # a stop trailed past entry locks in profit: nothing at risk
+                sign = 1 if p.side == "long" else -1
+                stop_risk += max(0.0, sign * (p.entry - p.stop_loss)) * units
                 if self.s.mode == "DELTA_DEMO" and not p.bracket_confirmed:
                     unprotected += 1
         equity = self.risk.equity
@@ -2099,7 +2186,8 @@ class Agent:
                       the bot keeps running.
         "none"      — no stop/target set at all.
         """
-        if pos.stop_loss is None or pos.take_profit is None:
+        if pos.stop_loss is None or (pos.take_profit is None
+                                     and not getattr(pos, "stop_only", False)):
             return "none"
         if getattr(pos, "bracket_confirmed", False):
             return "exchange"
@@ -2165,6 +2253,9 @@ class Agent:
             "position": None if not pos else {
                 "side": pos.side, "entry": pos.entry, "size": pos.size,
                 "sl": pos.stop_loss, "tp": pos.take_profit,
+                # R is measured on the risk taken at entry, not on a moved stop
+                "initial_sl": (pos.entry - (1 if pos.side == "long" else -1) * m.trail["risk_per_unit"]
+                               if pos.stop_only and m.trail else None),
                 "liquidation": liq,
                 "notional": round(pos.notional, 2),
                 "unrealized": round(unrealized, 2) if unrealized is not None else None,

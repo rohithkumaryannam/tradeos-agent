@@ -27,12 +27,14 @@ class Position:
     entry: float
     size: int
     stop_loss: float
-    take_profit: float
+    take_profit: float | None
     notional: float
     # True only once Delta has confirmed a real exchange-side bracket is
     # attached to this position (DELTA_DEMO). Always False for PaperBroker —
     # there's no exchange to attach a bracket to.
     bracket_confirmed: bool = False
+    # Deliberately no take-profit: the strategy trails the stop instead.
+    stop_only: bool = False
 
 
 class PaperBroker:
@@ -50,9 +52,12 @@ class PaperBroker:
         self.position = Position(
             side=plan.side, entry=plan.entry, size=plan.size_contracts,
             stop_loss=plan.stop_loss, take_profit=plan.take_profit,
-            notional=plan.notional,
+            notional=plan.notional, stop_only=plan.take_profit is None,
         )
         return self.position
+
+    def update_stop(self, stop_loss: float):
+        self.position.stop_loss = stop_loss
 
     def _pnl(self, exit_price: float) -> float:
         p = self.position
@@ -77,12 +82,12 @@ class PaperBroker:
         if p.side == "long":
             if lo <= p.stop_loss:
                 return True, min(opening, p.stop_loss), "stop-loss hit"
-            if hi >= p.take_profit:
+            if p.take_profit is not None and hi >= p.take_profit:
                 return True, p.take_profit, "take-profit hit"
         else:
             if hi >= p.stop_loss:
                 return True, max(opening, p.stop_loss), "stop-loss hit"
-            if lo <= p.take_profit:
+            if p.take_profit is not None and lo <= p.take_profit:
                 return True, p.take_profit, "take-profit hit"
         return None
 
@@ -151,8 +156,19 @@ class DeltaBroker:
             sl = tp = None
             self.execution_issue = "bracket reconciliation failed; entries blocked"
             log.warning("could not reconcile %s bracket: %s", self.symbol, e)
-        bracket_confirmed = sl is not None and tp is not None
-        if not bracket_confirmed:
+        saved = None
+        stop_only = bool(self.position and self.position.stop_only and self.position.side == side)
+        if tp is None and not stop_only:
+            saved = db.load_position_bracket(self.symbol)
+            # a market fill can sit further from the signal price than the
+            # 0.1% the fallback below allows
+            stop_only = bool(saved and saved.get("trail") and saved.get("side") == side
+                             and abs(float(saved.get("entry", 0)) - entry) < entry * 0.02)
+        bracket_confirmed = sl is not None and (tp is not None or stop_only)
+        if stop_only and sl is None:
+            saved = saved or db.load_position_bracket(self.symbol)
+            sl = (saved or {}).get("stop_loss") or (self.position and self.position.stop_loss)
+        elif not bracket_confirmed:
             # Delta has no (or only a partial) resting bracket for this
             # position — fall back to whatever stop/target WE originally
             # intended at entry (persisted in Mongo), so the position still
@@ -169,7 +185,7 @@ class DeltaBroker:
         self.position = Position(
             side=side, entry=entry, size=int(abs(size)),
             stop_loss=sl, take_profit=tp, notional=notional,
-            bracket_confirmed=bracket_confirmed,
+            bracket_confirmed=bracket_confirmed, stop_only=stop_only,
         )
         after = (self.position.side, self.position.size, self.position.entry,
                  self.position.stop_loss, self.position.take_profit)
@@ -193,9 +209,9 @@ class DeltaBroker:
                      else math.ceil(units - 1e-12))
             return round(units * tick, decimals)
 
-        if side == "long":
-            return snap(stop_loss, "down"), snap(take_profit, "up")
-        return snap(stop_loss, "up"), snap(take_profit, "down")
+        near, far = ("down", "up") if side == "long" else ("up", "down")
+        return (snap(stop_loss, near),
+                None if take_profit is None else snap(take_profit, far))
 
     def open(self, plan: TradePlan) -> Position:
         if self.position or self.execution_issue:
@@ -213,9 +229,10 @@ class DeltaBroker:
         stop_loss, take_profit = self._bracket_prices(
             plan.side, plan.stop_loss, plan.take_profit
         )
-        if not (stop_loss > 0 and take_profit > 0 and
-                (stop_loss < plan.entry < take_profit if plan.side == "long"
-                 else take_profit < plan.entry < stop_loss)):
+        stop_only = take_profit is None
+        sign = 1 if plan.side == "long" else -1
+        if not (stop_loss > 0 and sign * (plan.entry - stop_loss) > 0 and
+                (stop_only or (take_profit > 0 and sign * (take_profit - plan.entry) > 0))):
             raise DeltaError("product tick size makes the bracket invalid")
         plan.stop_loss, plan.take_profit = stop_loss, take_profit
         try:
@@ -234,15 +251,29 @@ class DeltaBroker:
         self.position = Position(
             side=plan.side, entry=plan.entry, size=plan.size_contracts,
             stop_loss=plan.stop_loss, take_profit=plan.take_profit,
-            notional=plan.notional, bracket_confirmed=False,
+            notional=plan.notional, bracket_confirmed=False, stop_only=stop_only,
         )
         # Record the position before the extra network call: a bracket lookup
         # failure must never erase an accepted entry from local state.
         try:
-            self.position.bracket_confirmed = self.client.has_bracket(self.product_id)
+            self.position.bracket_confirmed = (
+                self.client.get_bracket_prices(self.product_id)[0] is not None
+                if stop_only else self.client.has_bracket(self.product_id))
         except Exception as e:
             log.warning("bracket verification unavailable for %s: %s", self.symbol, e)
         return self.position
+
+    def update_stop(self, stop_loss: float):
+        """Move the stop, on Delta first when it rests there. Raises, leaving
+        the old stop in force, if Delta does not apply the new price."""
+        p = self.position
+        stop_loss, _ = self._bracket_prices(p.side, stop_loss, None)
+        if p.bracket_confirmed:
+            self.client.move_stop(self.product_id, self.symbol, stop_loss)
+            live = self.client.get_bracket_prices(self.product_id)[0]
+            if live is None or abs(live - stop_loss) > max(self.tick_size, stop_loss * 1e-9):
+                raise DeltaError(f"Delta still shows the stop at {live}, not {stop_loss}")
+        p.stop_loss = stop_loss
 
     def close(self, exit_price: float) -> float:
         p = self.position
@@ -309,17 +340,17 @@ class DeltaBroker:
         if p.bracket_confirmed:
             return None
 
-        if p.stop_loss is None or p.take_profit is None:
+        if p.stop_loss is None or (p.take_profit is None and not p.stop_only):
             return None
         hi = lo = float(candle["close"])
         if p.side == "long":
             if lo <= p.stop_loss:
                 return True, p.stop_loss, "stop-loss hit"
-            if hi >= p.take_profit:
+            if p.take_profit is not None and hi >= p.take_profit:
                 return True, p.take_profit, "take-profit hit"
         else:
             if hi >= p.stop_loss:
                 return True, p.stop_loss, "stop-loss hit"
-            if lo <= p.take_profit:
+            if p.take_profit is not None and lo <= p.take_profit:
                 return True, p.take_profit, "take-profit hit"
         return None

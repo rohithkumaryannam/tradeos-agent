@@ -131,6 +131,9 @@ def _simulate(agent, candles, warmup, fee_bps, slippage_bps, bracket_owns_exit, 
                 close(hit[1], hit[2])
         m.last_candles = candles[max(0, i + 1 - agent.s.lookback):i + 1]
         m.last_fetch = now[0]
+        stop = agent._trail_target(m, m.last_candles)
+        if stop is not None:
+            m.broker.update_stop(stop)  # in force from the next bar
         equity_now = mark(float(bar["close"]))
         done = i - first + 1
         if done % sample_every == 0 or done == total:

@@ -152,6 +152,6 @@ export default function Strategies({ search }) {
       : s ? html`<${Empty} icon="nodes" title="No per-coin slots" body="This engine runs a single global strategy. Add a market to create per-coin slots." action=${html`<${Button} variant="primary" icon="plus" onClick=${openAddMarket}>Add market</${Button}>`} />`
         : html`<div class="grid g-auto">${[1, 2, 3].map(() => html`<div class="card" style="height:300px"><div class="skeleton" style="height:100%"></div></div>`)}</div>`)
     : html`<${Library} catalog=${catalog} slots=${slots} />`}
-    <${Callout} tone="info" title="How live exits work">With an exchange bracket confirmed on Delta, the stop-loss and take-profit close trades — a strategy's own exit signal is ignored unless it opts in. For Donchian that makes “Take-profit × stop distance” the real reward:risk. Test changes in the <${Link} to="/backtest">Backtest Lab</${Link}> first.</${Callout}>
+    <${Callout} tone="info" title="How live exits work">With an exchange bracket confirmed on Delta, the stop-loss and take-profit close trades — a strategy's own exit signal is ignored unless it opts in. For Donchian that makes “Take-profit × stop distance” the real reward:risk. Trend Combo 4H has no take-profit: the bot moves its stop after each closed candle. Test changes in the <${Link} to="/backtest">Backtest Lab</${Link}> first.</${Callout}>
   </div>`;
 }

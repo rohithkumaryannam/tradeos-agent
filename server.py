@@ -45,7 +45,7 @@ log = logging.getLogger("tradeos.server")
 
 ROOT = Path(__file__).resolve().parent
 settings = Settings.load()
-CONFIG_REVISION = 20
+CONFIG_REVISION = 21
 # What config.yaml says, captured before any saved dashboard override is
 # applied — the dashboard shows these as "file default" and can reset to them.
 CONFIG_RISK = {

@@ -52,6 +52,9 @@ function PositionCard({ m }) {
           <span class="down num">SL ${fmtPrice(p.sl)} <span class="faint">(${fmtPct(slDist)})</span></span>
           <span class="up num">TP ${fmtPrice(p.tp)} <span class="faint">(${fmtPct(tpDist)})</span></span></div>
       </div>`}
+      ${isNum(p.sl) && !isNum(p.tp) && html`<div class="row between" style="font-size:12px">
+        <span class="down num">SL ${fmtPrice(p.sl)} <span class="faint">(${fmtPct(slDist)})</span></span>
+        <span class="faint">Trailing stop, no take-profit</span></div>`}
       <dl class="kv">
         <dt>Entry</dt><dd>${fmtPrice(p.entry)}</dd>
         <dt>Mark</dt><dd><${Price} value=${m.price} /></dd>

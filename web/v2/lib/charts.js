@@ -93,7 +93,7 @@ export function CandleChart({ symbol, tf, livePrice, position, trades, indicator
           const res = original();
           const p = posRef.current;
           if (!res || !res.priceRange || !p) return res;
-          const levels = [p.sl, p.tp, p.entry].map(Number).filter(Number.isFinite);
+          const levels = [p.sl, p.tp, p.entry].map(Number).filter((v) => v > 0); // a trailing trade has no tp
           if (!levels.length) return res;
           return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, ...levels), maxValue: Math.max(res.priceRange.maxValue, ...levels) } };
         },

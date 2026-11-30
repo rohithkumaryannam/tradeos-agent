@@ -32,7 +32,7 @@ logging: { level: INFO, trade_log: logs/trades.csv }
 def test_update_sub_endpoint_changes_params_and_risk(monkeypatch, tmp_path):
     server = _load_app(monkeypatch, tmp_path)
     client = TestClient(server.app)
-    r = client.post("/api/strategy/sub/donchian_btc", json={
+    r = client.post("/api/strategy/sub/donchian_xrp", json={
         "name": "donchian_breakout",
         "params": {"fallback_tp_mult": 2.0},
         "risk_pct": 1.0,
@@ -40,12 +40,12 @@ def test_update_sub_endpoint_changes_params_and_risk(monkeypatch, tmp_path):
     assert r.status_code == 200
     body = r.json()
     assert body["sub"]["params"]["fallback_tp_mult"] == 2.0
-    assert body["strategy_risk_pct"]["donchian_btc"] == 1.0
+    assert body["strategy_risk_pct"]["donchian_xrp"] == 1.0
 
     state = client.get("/api/state").json()
-    sub = next(s for s in state["strategy_params"]["subs"] if s["tag"] == "donchian_btc")
+    sub = next(s for s in state["strategy_params"]["subs"] if s["tag"] == "donchian_xrp")
     assert sub["params"]["fallback_tp_mult"] == 2.0
-    assert state["risk"]["strategy_risk_pct"]["donchian_btc"] == 1.0
+    assert state["risk"]["strategy_risk_pct"]["donchian_xrp"] == 1.0
 
 
 def test_update_sub_endpoint_rejects_unknown_tag(monkeypatch, tmp_path):
@@ -59,7 +59,7 @@ def test_update_sub_endpoint_rejects_unknown_tag(monkeypatch, tmp_path):
 def test_update_sub_endpoint_rejects_unknown_param(monkeypatch, tmp_path):
     server = _load_app(monkeypatch, tmp_path)
     client = TestClient(server.app)
-    r = client.post("/api/strategy/sub/donchian_btc", json={
+    r = client.post("/api/strategy/sub/donchian_xrp", json={
         "params": {"not_a_real_param": 1},
     })
     assert r.status_code == 400

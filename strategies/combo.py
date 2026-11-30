@@ -86,6 +86,10 @@ class Strategy(BaseStrategy):
                     disabled.add(tag)
             all_subs.append((tag, load_strategy(sub_name, params), symbols))
 
+        # Real strategies, switched-off ones included: turning a coin off stops
+        # new entries but must not stop an open trade's stop from trailing.
+        self._real = {tag: strat for tag, strat, _ in all_subs}
+
         def active(tag, strat):
             return load_strategy("paused", {}) if tag in disabled else strat
 
@@ -136,6 +140,12 @@ class Strategy(BaseStrategy):
             now = time.time()
             raw = [c for c in raw if float(c["time"]) + sec <= now]
         return raw
+
+    def trailing_stop(self, candles, position):
+        strat = self._real.get(position.get("strategy"))
+        if not hasattr(strat, "trailing_stop"):
+            return None
+        return strat.trailing_stop(self._candles_for(strat, candles), position)
 
     def generate(self, candles, position_side):
         if position_side is None:
