@@ -2,7 +2,7 @@
 // data (config, strategy catalog, full trade ledger). Components subscribe via
 // useStore(); every frame re-renders subscribers (cheap at this size).
 import { useEffect, useState } from "./preact.js";
-import { api, prefs, debounce } from "./util.js";
+import { api, prefs, debounce, isNum } from "./util.js";
 
 export const store = {
   snap: null,
@@ -213,5 +213,8 @@ export function openPositions(s = store.snap) {
 }
 
 export function unrealizedTotal(s = store.snap) {
-  return openPositions(s).reduce((a, p) => a + (Number(p.unrealized) || 0), 0);
+  const open = openPositions(s);
+  // Unknown is not zero: without a current price there is no total to show.
+  if (open.some((p) => !isNum(p.unrealized))) return null;
+  return open.reduce((a, p) => a + Number(p.unrealized), 0);
 }
