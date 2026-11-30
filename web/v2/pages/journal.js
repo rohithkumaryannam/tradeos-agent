@@ -4,7 +4,7 @@ import { Button, Card, Badge, Seg, Select, Pnl, Empty, SideChip, DrawerFrame, Co
 import { useStore, openModal } from "../lib/store.js";
 import { fmtUsd, fmtPrice, fmtDur, fmtTime, fmtNum, isNum, tone, strategyLabel, download, toCSV, parseTs } from "../lib/util.js";
 
-const REASON = { SL: ["Stop-loss", "down"], TP: ["Take-profit", "up"], manual: ["Manual", ""], strategy: ["Strategy exit", "info"], backtest: ["Backtest end", ""] };
+export const REASON = { SL: ["Stop-loss", "down"], TP: ["Take-profit", "up"], manual: ["Manual", ""], strategy: ["Strategy exit", "info"], backtest: ["Backtest end", ""] };
 
 export function summarize(trades) {
   const n = trades.length;
@@ -48,6 +48,10 @@ function TradeDetail({ t, close }) {
       <div class="faint" style="font-size:12px">P&L is the bot's ledger value: price move × contracts, before exchange fees and funding.</div>
     </div>
   </${DrawerFrame}>`;
+}
+
+export function openTrade(t) {
+  openModal((close) => html`<div class="drawer" role="dialog"><${TradeDetail} t=${t} close=${close} /></div>`, { kind: "drawer" });
 }
 
 const COLS = [
@@ -98,7 +102,6 @@ export default function Journal({ search }) {
     { label: "tp", value: "tp" }, { label: "pnl", value: "pnl" }, { label: "pnl_pct", value: "pnl_pct" }, { label: "r", value: "r" }, { label: "duration_s", value: "duration_s" },
     { label: "exit_reason", value: "reason" }, { label: "entry_note", value: "entry_note" }, { label: "exit_note", value: "exit_note" },
   ]), "text/csv");
-  const open = (t) => openModal((close) => html`<div class="drawer" role="dialog"><${TradeDetail} t=${t} close=${close} /></div>`, { kind: "drawer" });
   const clear = () => { setRange("all"); setSym(""); setStrat(""); setSide(""); setOutcome(""); setQ(""); };
   const filtered = range !== "all" || sym || strat || side || outcome || q;
 
@@ -129,7 +132,7 @@ export default function Journal({ search }) {
             ${c.label}${sort.key === c.key ? (sort.dir < 0 ? " ↓" : " ↑") : ""}</th>`)}</tr></thead>
           <tbody>${rows.slice(0, limit).map((t) => {
             const [label, tn] = REASON[t.reason] || [t.reason, ""];
-            return html`<tr class="clickable" onClick=${() => open(t)}>
+            return html`<tr class="clickable" onClick=${() => openTrade(t)}>
               <td class="muted">${fmtTime(t.exit_ts)}</td>
               <td><div class="row" style="gap:8px"><${CoinIcon} symbol=${t.symbol} size="sm" /><b>${t.symbol}</b></div></td>
               <td class="muted ellipsis" style="max-width:150px" title=${t.strategy}>${t.strategy}</td>

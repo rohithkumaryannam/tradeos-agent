@@ -6,6 +6,7 @@ import importlib
 import json
 import threading
 import time
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -557,3 +558,28 @@ def test_read_requests_do_not_wait_behind_a_slow_cycle(monkeypatch, tmp_path):
     finally:
         release.set()
         worker.join(2)
+
+
+def test_first_sync_after_restart_is_not_an_outside_change(tmp_path):
+    """Every restart used to log (and alert) "position changed outside this
+    instance" for positions the bot itself had opened before restarting."""
+    held = {"product_id": 1, "product_symbol": "BTCUSD", "size": "-2",
+            "entry_price": "50000", "margin": "100"}
+    client = Mock()
+    client.get_product.return_value = {"id": 1, "contract_value": .001}
+    client.get_balance.return_value = [
+        {"asset_symbol": "USD", "balance": "1000", "available_balance": "900"}]
+    client.get_positions.return_value = [held]
+    client.get_bracket_prices.return_value = (51000.0, 45000.0)
+    a = Agent(Settings(mode="PAPER", symbols=["BTCUSD"], ai_narrate=False,
+                       trade_log=str(tmp_path / "t.csv")), client=client)
+    a.s.api_key = a.s.api_secret = "test"
+    a.set_mode("DELTA_DEMO")            # the path a restart takes
+    a._refresh_account(force=True)
+    said = [e["detail"] for e in a.recent]
+    assert any("picked up open position on Delta: short 2" in d for d in said), said
+    assert not any("changed outside" in d for d in said)
+
+    client.get_positions.return_value = [{**held, "size": "-3"}]
+    a._refresh_account(force=True)      # a real later change is still reported
+    assert any("changed outside" in e["detail"] for e in a.recent)

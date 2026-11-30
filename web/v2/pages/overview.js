@@ -1,11 +1,12 @@
 import { html, useState, useMemo } from "../lib/preact.js";
 import { Icon } from "../lib/icons.js";
-import { Button, Card, Stat, Badge, Seg, Pnl, cx, Ago, Skeleton } from "../lib/ui.js";
+import { Button, Card, Stat, Badge, Seg, Pnl, cx, Ago, Skeleton, Empty, SideChip, CoinIcon } from "../lib/ui.js";
 import { useStore, slotFor, openPositions, unrealizedTotal } from "../lib/store.js";
-import { fmtUsd, fmtPct, fmtNum, isNum, prefs, strategyLabel, tone } from "../lib/util.js";
+import { fmtUsd, fmtPct, fmtNum, fmtPrice, fmtTime, parseTs, isNum, prefs, strategyLabel, tone } from "../lib/util.js";
 import { AreaChart } from "../lib/charts.js";
 import { MarketCard, PositionsTable, FeedList, cumulativePnl } from "../lib/widgets.js";
 import { controls, engineState, modeLabel, Link } from "../app.js";
+import { REASON, openTrade, summarize } from "./journal.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -28,6 +29,32 @@ function EngineCard({ s }) {
         : html`<${Button} size="sm" variant="success solid" icon="play" onClick=${controls.start} disabled=${!s}>Start bot</${Button}>`}
     </div>
   </div>`;
+}
+
+const RECENT = 10;
+
+function RecentTrades({ trades }) {
+  const rows = useMemo(() => trades && [...trades].sort((a, b) => (parseTs(b.exit_ts) || 0) - (parseTs(a.exit_ts) || 0)).slice(0, RECENT), [trades]);
+  const net = rows?.length ? summarize(rows).net : null;
+  return html`<${Card} title="Recent trades" flush
+    sub=${rows?.length ? `Last ${rows.length} of ${trades.length} closed · ${fmtUsd(net, { sign: true })} net · before fees & funding` : "Latest closed trades"}
+    actions=${html`<${Link} to="/journal" class="btn ghost sm">Journal <${Icon} name="chevronRight" size=${14} /></${Link}>`}>
+    ${!rows ? html`<div class="card-body"><div class="skeleton" style="height:160px"></div></div>`
+      : !rows.length ? html`<${Empty} icon="book" title="No closed trades yet" body="Closed trades are recorded here automatically." />`
+      : html`<div class="table-wrap"><table class="t compact">
+        <thead><tr><th class="hide-sm">Closed</th><th>Market</th><th>Side</th><th class="r hide-sm">Entry</th><th class="r hide-sm">Exit</th><th class="r">P&L</th><th class="r hide-sm">R</th><th class="hide-sm">Reason</th></tr></thead>
+        <tbody>${rows.map((t) => {
+          const [label, tn] = REASON[t.reason] || [t.reason, ""];
+          return html`<tr class="clickable" tabindex="0" onClick=${() => openTrade(t)} onKeyDown=${(e) => e.key === "Enter" && openTrade(t)}>
+            <td class="muted hide-sm">${fmtTime(t.exit_ts)}</td>
+            <td><div class="row" style="gap:8px"><${CoinIcon} symbol=${t.symbol} size="sm" /><div><b>${t.symbol}</b><div class="only-sm faint" style="font-size:11.5px">${fmtTime(t.exit_ts)}</div></div></div></td>
+            <td><${SideChip} side=${t.side} /></td>
+            <td class="r num hide-sm">${fmtPrice(t.entry)}</td><td class="r num hide-sm">${fmtPrice(t.exit)}</td>
+            <td class="r"><${Pnl} value=${t.pnl} /></td>
+            <td class=${cx("r num hide-sm", tone(t.r))}>${isNum(t.r) ? (t.r > 0 ? "+" : "") + t.r : "—"}</td>
+            <td class="hide-sm"><${Badge} tone=${tn}>${label}</${Badge}></td></tr>`;
+        })}</tbody></table></div>`}
+  </${Card}>`;
 }
 
 export default function Overview() {
@@ -113,5 +140,7 @@ export default function Overview() {
         <div style="max-height:360px;overflow-y:auto"><${FeedList} events=${st.events.length ? st.events : s?.feed} limit=${14} /></div>
       </${Card}>
     </div>
+
+    <${RecentTrades} trades=${st.trades} />
   </div>`;
 }

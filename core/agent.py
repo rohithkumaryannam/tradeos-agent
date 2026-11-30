@@ -72,6 +72,7 @@ class Market:
     last_entry_candle: float | None = None
     last_rejected_entry: tuple | None = None
     last_reconcile_fingerprint: tuple | None = None
+    reconciled: bool = False  # False until the first exchange sync since boot
 
 
 @dataclass
@@ -930,9 +931,15 @@ class Agent:
                     m.broker.reconcile(raw_pos)
                     after = self._position_fingerprint(m.broker.position)
                     if before != after and m.last_reconcile_fingerprint != after:
-                        self._feed("reconcile", f"[{m.symbol}] exchange position changed outside "
-                                   f"this instance: {before or 'flat'} -> {after or 'flat'}")
+                        if m.reconciled:
+                            self._feed("reconcile", f"[{m.symbol}] exchange position changed outside "
+                                       f"this instance: {before or 'flat'} -> {after or 'flat'}")
+                        elif after:
+                            side, size, entry = after
+                            self._feed("bot", f"[{m.symbol}] picked up open position on Delta: "
+                                              f"{side} {size} @ {entry}")
                     m.last_reconcile_fingerprint = after
+                    m.reconciled = True
                     if m.broker.position is None and m.open_trade:
                         self._record_exchange_exit(m)
             self._acct = {"balances": balances, "positions": positions,

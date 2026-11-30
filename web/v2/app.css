@@ -663,6 +663,7 @@ table.t.compact th { padding: 8px 12px; }
   .settings-nav button { white-space: nowrap; }
   .hide-md { display: none !important; }
 }
+.only-sm { display: none; }  /* shown instead of a .hide-sm column on phones */
 @media (max-width: 760px) {
   :root { --pad: 14px; --gap: 12px; --topbar: 54px; }
   body { font-size: 14px; }
@@ -674,6 +675,7 @@ table.t.compact th { padding: 8px 12px; }
   .topbar-logo { display: grid; }
   .show-sm { display: inline-flex !important; }
   .hide-sm { display: none !important; }
+  .only-sm { display: block !important; }
   .content { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
   .g2, .g3, .g4, .g6 { grid-template-columns: minmax(0, 1fr); }
   .g2.keep-sm { grid-template-columns: repeat(2, minmax(0, 1fr)); }

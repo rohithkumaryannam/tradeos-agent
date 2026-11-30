@@ -62,6 +62,7 @@ export function decisionText(m) {
   const d = m?.decision;
   if (!d) return "Waiting for the first cycle";
   const detail = String(d.detail || "").replace(/^\[[^\]]+\]\s*/, "").replace(/^[a-z0-9_]+:\s+/, "");
+  if (/^candle fetch failed/i.test(detail)) return "Delta price history unavailable — no new signals";
   return detail || d.event;
 }
 
