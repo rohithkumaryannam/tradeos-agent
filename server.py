@@ -115,9 +115,10 @@ async def lifespan(app):
     try:
         yield
     finally:
-        runner._stop.set()
-        if os.getenv("MONGODB_URI", "").strip():
-            db.release_execution_lease(runner.owner)
+        with runner._control:  # so a heartbeat cannot re-take what we release
+            runner._stop.set()
+            if os.getenv("MONGODB_URI", "").strip():
+                db.release_execution_lease(runner.owner)
 
 
 app = FastAPI(title="TradeOS Dashboard", lifespan=lifespan)
@@ -226,6 +227,9 @@ async def require_auth(request: Request, call_next):
 
 class BotRunner:
     """Runs agent.evaluate() on an interval in a background thread."""
+    _LEASE_BEAT = 10     # seconds between lease renewals
+    _LEASE_STALL = 600   # a loop silent this long no longer keeps the lease
+
     def __init__(self, agent: Agent):
         self.agent = agent
         self.running = False
@@ -239,8 +243,39 @@ class BotRunner:
         # while keeping execution fail-closed.
         self._resume_mode: str | None = None
         self._resume_next_at = 0.0
+        self._progress_at = 0.0
         self.owner = (os.getenv("TRADEOS_INSTANCE_ID") or os.getenv("RENDER_INSTANCE_ID")
                       or f"{socket.gethostname()}:{os.getpid()}")
+
+    def _lease_ttl(self) -> int:
+        return max(30, int(self.agent.s.poll_seconds) * 4)
+
+    def _renew_lease(self):
+        """Keep a lease we already hold while a slow cycle is still running.
+
+        The loop renews once per cycle. When the exchange is timing out, a
+        cycle can outlast the TTL and another instance takes over mid-outage.
+        Runs only while we believe we are the executor, and gives up once the
+        loop itself has stalled so a hung process cannot hold the lease."""
+        with self._control:
+            if (self._stop.is_set() or not self.running
+                    or not self.agent.execution_enabled
+                    or self.agent.s.mode != "DELTA_DEMO"
+                    or os.getenv("TRADEOS_EXECUTION_ROLE", "auto").strip().lower() != "auto"
+                    or not os.getenv("MONGODB_URI", "").strip()
+                    or time.time() - self._progress_at > self._LEASE_STALL):
+                return
+            if not db.acquire_execution_lease(self.owner, self._lease_ttl()):
+                self.agent.execution_enabled = False
+                self.agent.execution_reason = (
+                    "read-only standby; another instance owns the execution lease")
+
+    def _heartbeat(self, stop: threading.Event):
+        while not stop.wait(self._LEASE_BEAT):
+            try:
+                self._renew_lease()
+            except Exception as e:
+                log.warning("execution lease heartbeat failed: %s", e)
 
     def _set_execution_role(self):
         role = os.getenv("TRADEOS_EXECUTION_ROLE", "auto").strip().lower()
@@ -251,9 +286,7 @@ class BotRunner:
         elif role == "active":
             enabled, reason = True, "configured active executor"
         elif os.getenv("MONGODB_URI", "").strip():
-            enabled = db.acquire_execution_lease(
-                self.owner, max(30, int(self.agent.s.poll_seconds) * 4)
-            )
+            enabled = db.acquire_execution_lease(self.owner, self._lease_ttl())
             reason = ("owns the shared execution lease" if enabled
                       else "read-only standby; another instance owns the execution lease")
         else:
@@ -266,6 +299,7 @@ class BotRunner:
     def _loop(self):
         try:
             while not self._stop.is_set():
+                self._progress_at = time.time()
                 try:
                     if self._resume_mode and self.agent.s.mode != self._resume_mode:
                         now = time.time()
@@ -302,8 +336,10 @@ class BotRunner:
                 raise RuntimeError("previous cycle is stopping; wait before restarting")
             self._stop = threading.Event()
             self.running = True
+            self._progress_at = time.time()
             self._thread = threading.Thread(target=self._loop, daemon=True)
             self._thread.start()
+            threading.Thread(target=self._heartbeat, args=(self._stop,), daemon=True).start()
             self.agent._feed("bot", "started")
             state.save(running=True)
             log.info("bot started")

@@ -290,6 +290,55 @@ def test_runner_refuses_overlapping_restart(monkeypatch):
     assert not r._thread.is_alive()
 
 
+def test_lease_is_renewed_while_a_slow_cycle_runs(monkeypatch):
+    """An exchange outage can make one cycle outlast the lease TTL; the
+    heartbeat keeps it, but only while we are the live, progressing executor."""
+    import server
+    monkeypatch.setenv("MONGODB_URI", "mongodb://example.invalid/tradeos")
+    monkeypatch.delenv("TRADEOS_EXECUTION_ROLE", raising=False)
+    acquire = Mock(return_value=True)
+    monkeypatch.setattr(server.db, "acquire_execution_lease", acquire)
+    a = Mock()
+    a.s.mode, a.s.poll_seconds, a.execution_enabled = "DELTA_DEMO", 15, True
+    r = server.BotRunner(a)
+    r.running, r._progress_at = True, time.time()
+
+    r._renew_lease()
+    acquire.assert_called_once_with(r.owner, 60)
+
+    for change in ("standby", "paper", "stalled", "stopped"):
+        acquire.reset_mock()
+        a.execution_enabled = change != "standby"
+        a.s.mode = "PAPER" if change == "paper" else "DELTA_DEMO"
+        r._progress_at = time.time() - (r._LEASE_STALL + 1 if change == "stalled" else 0)
+        if change == "stopped":
+            r._stop.set()
+        r._renew_lease()
+        assert not acquire.called, change
+
+    r._stop.clear()
+    acquire.return_value = False  # somebody else holds it: fail closed
+    r._renew_lease()
+    assert a.execution_enabled is False
+    assert "another instance" in a.execution_reason
+
+
+def test_heartbeat_thread_beats_and_exits_on_stop(monkeypatch):
+    import server
+    a = Mock()
+    r = server.BotRunner(a)
+    r._LEASE_BEAT = 0.01
+    beats = threading.Event()
+    monkeypatch.setattr(r, "_renew_lease", beats.set)
+    stop = threading.Event()
+    thread = threading.Thread(target=r._heartbeat, args=(stop,), daemon=True)
+    thread.start()
+    assert beats.wait(1)
+    stop.set()
+    thread.join(1)
+    assert not thread.is_alive()
+
+
 def test_replay_executes_trades_offline_and_accounts_for_fees(tmp_path):
     from run import ReplayClient, backtest
     s = Settings(strategy_name="ema_crossover", strategy_params={"fast": 3, "mid": 8},
