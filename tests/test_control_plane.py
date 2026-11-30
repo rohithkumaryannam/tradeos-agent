@@ -4,6 +4,7 @@ change history, persistence across restarts, and the guarantee that
 backtests never touch the live database."""
 import importlib
 import json
+import threading
 import time
 
 import pytest
@@ -489,3 +490,40 @@ def test_db_keeps_working_after_the_first_real_connect(monkeypatch):
     assert "delta-demo" not in fake.execution_lease.docs
     with db.offline():
         assert db.available() is False
+
+
+def test_lite_snapshot_never_hangs_behind_a_slow_cycle(tmp_path):
+    """During an exchange outage a cycle holds the engine lock for a long
+    time; the dashboard must get the last state, marked stale, not a hang."""
+    a = _agent(tmp_path)
+    a.SNAPSHOT_WAIT = 0.05
+    a.evaluate()
+    a.snapshot(lite=True)             # what the bot loop does after each cycle
+    holding, release = threading.Event(), threading.Event()
+
+    def slow_cycle():
+        with a.lock:
+            holding.set()
+            release.wait(5)
+
+    worker = threading.Thread(target=slow_cycle, daemon=True)
+    worker.start()
+    assert holding.wait(1)
+    try:
+        started = time.time()
+        snap = a.snapshot(lite=True)
+        assert time.time() - started < 1
+        assert snap["stale"] is True and snap["markets"] and snap["ts"]
+        json.dumps(snap, default=str)
+        threading.Timer(0.2, release.set).start()
+        full = a.snapshot()           # the classic dashboard still waits
+        assert "stale" not in full
+    finally:
+        release.set()
+        worker.join(2)
+    assert "stale" not in a.snapshot(lite=True)
+
+    from server import BotRunner
+    a._last_lite = None
+    BotRunner(a)._remember_snapshot()
+    assert a._last_lite["markets"]

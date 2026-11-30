@@ -247,6 +247,14 @@ class BotRunner:
         self.owner = (os.getenv("TRADEOS_INSTANCE_ID") or os.getenv("RENDER_INSTANCE_ID")
                       or f"{socket.gethostname()}:{os.getpid()}")
 
+    def _remember_snapshot(self):
+        """Keep the dashboard's busy-engine fallback current even when no
+        dashboard is open; a display failure must never affect trading."""
+        try:
+            self.agent.snapshot(True)
+        except Exception:
+            log.exception("dashboard snapshot refresh failed")
+
     def _lease_ttl(self) -> int:
         return max(30, int(self.agent.s.poll_seconds) * 4)
 
@@ -321,6 +329,7 @@ class BotRunner:
                     self.agent.evaluate()
                     self.last_success_at = time.time()
                     self.last_error = None
+                    self._remember_snapshot()
                 except Exception as e:
                     self.last_error = str(e)[:300]
                     log.error("eval error: %s", e)

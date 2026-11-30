@@ -17,6 +17,7 @@ Key methods:
 """
 from __future__ import annotations
 import csv
+import copy
 import functools
 import json
 import logging
@@ -156,6 +157,7 @@ class Agent:
         self.s = settings
         self.clock = clock or time.time
         self.lock = threading.RLock()
+        self._last_lite: dict | None = None  # shown while a cycle holds the lock
         self.client = client or DeltaClient(settings.api_key, settings.api_secret)
         self.risk = RiskEngine(settings.risk, clock=self.clock)
         self.tlog = TradeLog(settings.trade_log)
@@ -2145,7 +2147,29 @@ class Agent:
         }
 
     # ── state snapshot for UI ──
+    SNAPSHOT_WAIT = 1.5  # seconds a dashboard waits for a busy engine
+
     def snapshot(self, lite: bool = False) -> dict:
+        """Engine state for the dashboard.
+
+        A cycle holds the lock while it talks to the exchange, which during an
+        outage can take a minute. A lite request then gets the last completed
+        snapshot, marked ``stale``, instead of hanging."""
+        if not self.lock.acquire(timeout=self.SNAPSHOT_WAIT):
+            cached = self._last_lite
+            if lite and cached is not None:
+                return {**cached, "stale": True}
+            self.lock.acquire()
+        try:
+            snap = self._build_snapshot(lite)
+            if lite:
+                self._last_lite = copy.deepcopy(snap)
+            return snap
+        finally:
+            self.lock.release()
+
+    def _build_snapshot(self, lite: bool) -> dict:
+        """Caller holds self.lock."""
         with self.lock:
             can, why = self.risk.can_trade()
             is_demo = self.s.mode == "DELTA_DEMO"

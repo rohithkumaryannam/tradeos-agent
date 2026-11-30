@@ -309,6 +309,7 @@ function Banners() {
   if (s.execution_enabled === false) out.push(html`<div class="banner warn"><${Icon} name="lock" size=${17} class="warn" /><div class="grow"><b>Read-only standby.</b> ${s.execution_reason}</div></div>`);
   if (s.portfolio?.unprotected > 0) out.push(html`<div class="banner warn"><${Icon} name="alert" size=${17} class="warn" /><div class="grow"><b>${s.portfolio.unprotected} position${s.portfolio.unprotected > 1 ? "s" : ""} without a confirmed exchange bracket.</b> Protection is local and only works while the bot runs.</div><${Link} to="/positions" class="btn sm">Review</${Link}></div>`);
   if (s.daily_cap_ok === false) out.push(html`<div class="banner warn"><${Icon} name="shield" size=${17} class="warn" /><div class="grow"><b>Daily loss cap reached.</b> ${s.daily_cap_reason}</div></div>`);
+  if (s.stale) out.push(html`<div class="banner info"><span class="spinner"></span><div class="grow">The engine is busy waiting on Delta — showing data from <${Ago} ts=${s.ts} />. Actions may take up to a minute.</div></div>`);
   if (st.ws !== "live" && st.lastFrame) out.push(html`<div class="banner info"><span class="spinner"></span><div class="grow">Reconnecting to the trading engine… showing data from <${Ago} ts=${st.lastFrame} />.</div></div>`);
   return out.length ? html`<div class="stack-sm">${out}</div>` : null;
 }
