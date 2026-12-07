@@ -149,9 +149,9 @@ export async function api(path, { method = "GET", body } = {}) {
 // ── preferences (per browser) ──
 const PREF_KEY = "tradeos.v2.prefs";
 const PREF_DEFAULTS = {
-  theme: "dark", density: "comfortable", accent: 250, utc: false, sound: true, toasts: true,
+  theme: "light", uiv: 2, density: "comfortable", utc: false, sound: true, toasts: true,
   notify: false, notifyEvents: ["entry", "exit", "error", "bracket", "risk"], name: "Rohith",
-  collapsed: false, chartTf: "15m", indicators: { ema9: true, ema20: true, ema200: false, volume: true },
+  chartTf: "15m", indicators: { ema9: true, ema20: true, ema200: false, volume: true },
   favorites: [], journalCols: null, speak: true,
 };
 let prefCache = null;
@@ -159,7 +159,11 @@ const prefListeners = new Set();
 export const prefs = {
   get() {
     if (!prefCache) {
-      try { prefCache = { ...PREF_DEFAULTS, ...JSON.parse(localStorage.getItem(PREF_KEY) || "{}") }; }
+      try {
+        const saved = JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
+        // uiv 2 = the sage redesign: show it once even if "dark" was saved before it existed
+        prefCache = { ...PREF_DEFAULTS, ...saved, ...(saved.uiv === 2 ? {} : { theme: "light", uiv: 2 }) };
+      }
       catch { prefCache = { ...PREF_DEFAULTS }; }
     }
     return prefCache;
@@ -180,9 +184,8 @@ export function applyAppearance() {
   const root = document.documentElement;
   root.dataset.theme = theme;
   if (p.density === "compact") root.dataset.density = "compact"; else delete root.dataset.density;
-  root.style.setProperty("--accent-h", p.accent);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "light" ? "#f4f5f8" : "#08090c");
+  if (meta) meta.setAttribute("content", theme === "light" ? "#eceedf" : "#0a0b07");
 }
 
 export function cssVar(name) {

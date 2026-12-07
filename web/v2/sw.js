@@ -3,9 +3,9 @@
 // nothing else — a trading dashboard must never show stale data or code.
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TradeOS · offline</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:12px;text-align:center;
-background:#08090c;color:#eceef3;font:15px system-ui,sans-serif"><div style="font-size:40px">⚡</div><b>TradeOS is offline</b>
-<span style="color:#a3a9b6">Your device or the server can't be reached. Exchange-side stop-loss/take-profit orders stay active on Delta.</span>
-<button onclick="location.reload()" style="justify-self:center;margin-top:8px;padding:10px 18px;border-radius:10px;border:0;background:#8b7bff;color:#fff;font-weight:600">Retry</button></body>`;
+background:#eceedf;color:#0e0f0a;font:15px system-ui,sans-serif"><div style="font-size:40px">⚡</div><b>TradeOS is offline</b>
+<span style="color:#4d5140">Your device or the server can't be reached. Exchange-side stop-loss/take-profit orders stay active on Delta.</span>
+<button onclick="location.reload()" style="justify-self:center;margin-top:8px;padding:12px 22px;border-radius:999px;border:0;background:#0e0f0a;color:#fff;font-weight:600">Retry</button></body>`;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));

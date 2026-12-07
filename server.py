@@ -139,33 +139,32 @@ def _token_ok(token: str | None) -> bool:
 _LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradeOS — Sign in</title>
-<meta name="theme-color" content="#08090c">
+<meta name="theme-color" content="#eceedf">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/static/v2/icon.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#08090c;
-  background-image:radial-gradient(900px 480px at 70% -120px,rgba(139,123,255,.16),transparent 70%),radial-gradient(700px 420px at 0% 110%,rgba(63,214,195,.08),transparent 70%);
-  color:#eceef3;font:15px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
-.card{width:min(400px,100%);background:#101217;border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:30px;
-  box-shadow:0 30px 80px -20px rgba(0,0,0,.7)}
-.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
-.brand b{font-size:20px;letter-spacing:-.02em}
-h1{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}
-p{margin:0 0 22px;color:#a3a9b6;font-size:14px}
-label{display:block;font-size:12.5px;font-weight:600;color:#a3a9b6;margin-bottom:7px}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#eceedf;
+  background-image:radial-gradient(900px 520px at 100% 100%,rgba(196,232,60,.35),transparent 70%);
+  color:#0e0f0a;font:15px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+.card{width:min(420px,100%);background:#fff;border-radius:30px;padding:34px;box-shadow:0 30px 70px -30px rgba(40,50,10,.35)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.brand b{font:500 20px Outfit,Inter,sans-serif;letter-spacing:-.02em}
+h1{font:300 34px/1.05 Outfit,Inter,sans-serif;margin:0 0 8px;letter-spacing:-.04em}
+p{margin:0 0 24px;color:#5c6052;font-size:14px}
+label{display:block;font-size:12.5px;font-weight:600;color:#5c6052;margin-bottom:7px}
 .field{position:relative}
-input{width:100%;height:46px;padding:0 46px 0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#151820;color:#eceef3;font:inherit;outline:none;transition:.15s}
-input:focus{border-color:#8b7bff;box-shadow:0 0 0 3px rgba(139,123,255,.18)}
-.eye{position:absolute;right:8px;top:7px;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#6c7382;cursor:pointer}
-.eye:hover{color:#eceef3;background:rgba(255,255,255,.06)}
-button.go{width:100%;height:46px;margin-top:16px;border:0;border-radius:12px;background:#8b7bff;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 10px 24px -10px rgba(139,123,255,.8);transition:.15s}
-button.go:hover{background:#7a68f5}
-.err{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:rgba(242,85,111,.12);border:1px solid rgba(242,85,111,.35);color:#f2556f;font-size:13px}
-.foot{margin-top:18px;font-size:12px;color:#6c7382;text-align:center}
+input{width:100%;height:48px;padding:0 50px 0 20px;border-radius:999px;border:1px solid transparent;background:#f3f4e9;color:#0e0f0a;font:inherit;outline:none;transition:.15s}
+input:focus{border-color:#0e0f0a;box-shadow:0 0 0 4px rgba(196,232,60,.45)}
+.eye{position:absolute;right:8px;top:8px;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:#8a8e7e;cursor:pointer}
+.eye:hover{color:#0e0f0a;background:rgba(14,15,10,.07)}
+button.go{width:100%;height:50px;margin-top:16px;border:0;border-radius:999px;background:#0e0f0a;color:#fff;font:500 15px Outfit,Inter,sans-serif;cursor:pointer;transition:.15s}
+button.go:hover{background:#c4e83c;color:#0e0f0a}
+.err{margin:12px 0 0;padding:10px 16px;border-radius:18px;background:rgba(214,48,82,.09);color:#c12a4b;font-size:13px}
+.foot{margin-top:18px;font-size:12px;color:#8a8e7e;text-align:center}
 </style></head><body>
 <form class="card" method="post" action="/login">
-<div class="brand"><svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b7bff"/><stop offset="1" stop-color="#3fd6c3"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M7 21l5.5-6 4.5 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10" r="2.2" fill="#fff"/></svg><b>TradeOS</b></div>
+<div class="brand"><svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#0e0f0a"/><path d="M8 20.5l5-5.5 4 3.5 7-8" fill="none" stroke="#c4e83c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="10.5" r="2" fill="#c4e83c"/></svg><b>TradeOS</b></div>
 <h1>Welcome back</h1>
 <p>Enter your access token to open the trading workspace.</p>
 <label for="token">Access token</label>

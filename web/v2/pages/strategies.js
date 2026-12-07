@@ -31,7 +31,7 @@ function SlotCard({ slot, s, stats, catalog }) {
     </div>
     <div class="sc-body">
       <div class="row" style="gap:10px">
-        <div class="engine-orb" style="width:36px;height:36px;border-radius:11px;background:var(--accent-soft);color:var(--accent)"><${Icon} name="nodes" size=${17} /></div>
+        <div class="engine-orb" style="width:36px;height:36px;border-radius:50%;background:var(--accent-soft);color:var(--accent)"><${Icon} name="nodes" size=${17} /></div>
         <div class="grow" style="min-width:0"><div style="font-weight:650">${strategyLabel(slot.name)}</div>
           <div class="faint" style="font-size:12.5px">${slot.resolution || "—"} · ${slot.risk_pct}% risk/trade${!slot.enabled ? " · paused" : ""}</div></div>
       </div>

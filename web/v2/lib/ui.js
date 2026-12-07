@@ -22,7 +22,7 @@ export function Badge({ tone: t = "", dot, pulse, children, class: cls, lg, titl
 export function Card({ title, sub, actions, children, pad, class: cls, flush, foot, icon, glow, ...rest }) {
   return html`<section class=${cx("card", pad && "pad", glow && "glow", cls)} ...${rest}>
     ${(title || actions) && html`<div class="card-head">
-      ${icon && html`<${Icon} name=${icon} size=${17} class="faint" />`}
+      ${icon && html`<span class="ico-ring"><${Icon} name=${icon} size=${16} /></span>`}
       <div class="grow" style="min-width:0"><h3 class="ellipsis">${title}</h3>${sub && html`<div class="sub ellipsis">${sub}</div>`}</div>
       ${actions && html`<div class="actions">${actions}</div>`}
     </div>`}
@@ -33,7 +33,7 @@ export function Card({ title, sub, actions, children, pad, class: cls, flush, fo
 
 export function Stat({ label, value, sub, valueClass, icon, spark, sparkTone, children, title }) {
   return html`<div class=${cx("card stat", spark && "has-spark")} title=${title}>
-    <div class="s-label">${icon && html`<${Icon} name=${icon} size=${15} class="faint" />`}${label}</div>
+    <div class="s-label">${icon && html`<span class="ico-ring"><${Icon} name=${icon} size=${15} /></span>`}${label}</div>
     <div class=${cx("s-value", valueClass)}>${value}</div>
     ${sub && html`<div class="s-sub">${sub}</div>`}
     ${children}
@@ -199,7 +199,7 @@ export function Popover({ trigger, children, align = "right", width }) {
 // ── modal frames ──
 export function ModalFrame({ title, sub, children, foot, close, icon, iconTone }) {
   return html`<div class="modal-head">
-      ${icon && html`<div class=${cx("engine-orb", iconTone || "paused")} style="width:38px;height:38px;border-radius:12px"><${Icon} name=${icon} size=${18} /></div>`}
+      ${icon && html`<div class=${cx("engine-orb", iconTone || "paused")} style="width:38px;height:38px;border-radius:50%"><${Icon} name=${icon} size=${18} /></div>`}
       <div class="grow"><h3>${title}</h3>${sub && html`<p>${sub}</p>`}</div>
       <${Button} variant="ghost" size="sm" icon="x" onClick=${close} aria-label="Close" />
     </div>

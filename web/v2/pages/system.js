@@ -8,7 +8,7 @@ import { modeLabel } from "../app.js";
 
 function Check({ ok, label, detail, icon }) {
   return html`<div class="row" style="gap:12px;padding:12px 0;border-bottom:1px solid var(--border)">
-    <div class=${cx("engine-orb", ok === null ? "paused" : ok ? "on" : "off")} style="width:34px;height:34px;border-radius:10px"><${Icon} name=${icon} size=${16} /></div>
+    <div class=${cx("engine-orb", ok === null ? "paused" : ok ? "on" : "off")} style="width:34px;height:34px;border-radius:50%"><${Icon} name=${icon} size=${16} /></div>
     <div class="grow"><b>${label}</b><div class="faint" style="font-size:12.5px">${detail}</div></div>
     <${Badge} tone=${ok === null ? "" : ok ? "up" : "down"} dot>${ok === null ? "n/a" : ok ? "Healthy" : "Problem"}</${Badge}>
   </div>`;

@@ -96,11 +96,8 @@ export function Icon({ name, size = 18, stroke = 2, class: cls = "", style }) {
 export function Logo({ size = 30 }) {
   // A unique gradient id per instance: a duplicate id inside a display:none
   // subtree (e.g. the hidden desktop sidebar on phones) renders as no fill.
-  const id = useMemo(() => "tlogo" + Math.random().toString(36).slice(2, 8), []);
   return html`<svg width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true">
-    <defs><linearGradient id=${id} x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="hsl(var(--accent-h) 95% 72%)" /><stop offset="1" stop-color="#3fd6c3" /></linearGradient></defs>
-    <rect width="32" height="32" rx="9" fill=${"url(#" + id + ")"} />
-    <path d="M7 21l5.5-6 4.5 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="25" cy="10" r="2.2" fill="#fff" /></svg>`;
+    <circle cx="16" cy="16" r="16" fill="#0e0f0a" />
+    <path d="M8 20.5l5-5.5 4 3.6 7-8" fill="none" stroke="#c4e83c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="24" cy="10.6" r="2.3" fill="#c4e83c" /></svg>`;
 }

@@ -127,17 +127,17 @@ function KillSwitch({ close }) {
   return html`<${ModalFrame} title="Emergency controls" sub="Fast ways to cut risk. Exchange brackets stay in place unless a position is closed." close=${close} icon="octagon" iconTone="off">
     <div class="stack-sm">
       <button class="card hover clickable pad row" style="text-align:left" onClick=${() => run("pause")} disabled=${!!busy}>
-        <div class="engine-orb paused" style="width:36px;height:36px;border-radius:11px"><${Icon} name="pause" size=${17} /></div>
+        <div class="engine-orb paused" style="width:36px;height:36px;border-radius:50%"><${Icon} name="pause" size=${17} /></div>
         <div class="grow"><b>Pause new entries</b><div class="muted" style="font-size:12.5px">Open positions keep their stop-loss / take-profit.</div></div>
         ${busy === "pause" && html`<span class="spinner"></span>`}
       </button>
       <button class="card hover clickable pad row" style="text-align:left" onClick=${() => run("close")} disabled=${!!busy || !n}>
-        <div class="engine-orb off" style="width:36px;height:36px;border-radius:11px"><${Icon} name="x" size=${17} /></div>
+        <div class="engine-orb off" style="width:36px;height:36px;border-radius:50%"><${Icon} name="x" size=${17} /></div>
         <div class="grow"><b>Close all positions</b><div class="muted" style="font-size:12.5px">${n ? `Market-close ${n} open position${n === 1 ? "" : "s"}.` : "Nothing is open right now."}</div></div>
         ${busy === "close" && html`<span class="spinner"></span>`}
       </button>
       <button class="card hover clickable pad row" style="text-align:left;border-color:var(--down-line)" onClick=${() => run("kill")} disabled=${!!busy}>
-        <div class="engine-orb off" style="width:36px;height:36px;border-radius:11px"><${Icon} name="octagon" size=${17} /></div>
+        <div class="engine-orb off" style="width:36px;height:36px;border-radius:50%"><${Icon} name="octagon" size=${17} /></div>
         <div class="grow"><b class="down">Kill switch</b><div class="muted" style="font-size:12.5px">Pause entries and close everything.</div></div>
         ${busy === "kill" && html`<span class="spinner"></span>`}
       </button>
@@ -178,9 +178,9 @@ function Bell() {
   const st = useStore();
   const events = st.events.slice(0, 14);
   return html`<${Popover} width="380px" trigger=${({ toggle }) => html`
-    <button class="btn ghost icon-only anchor" onClick=${() => { toggle(); setStore({ unread: 0 }); }} title="Notifications" aria-label="Notifications">
+    <button class="round-btn" onClick=${() => { toggle(); setStore({ unread: 0 }); }} title="Notifications" aria-label="Notifications">
       <${Icon} name="bell" size=${18} />
-      ${st.unread > 0 && html`<span style="position:absolute;top:5px;right:5px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--down);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center">${Math.min(99, st.unread)}</span>`}
+      ${st.unread > 0 && html`<span style="position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--lime);color:#0e0f0a;font-size:10px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 2px var(--bg)">${Math.min(99, st.unread)}</span>`}
     </button>`}>
     ${(close) => html`<div class="p-head row"><b class="grow">Activity</b><a href="/activity" onClick=${(e) => { e.preventDefault(); close(); navigate("/activity"); }}>View all</a></div>
       <div style="max-height:420px;overflow-y:auto">
@@ -195,8 +195,9 @@ function Bell() {
 function UserMenu() {
   const p = prefs.get();
   return html`<${Popover} width="240px" trigger=${({ toggle }) => html`
-    <button class="btn ghost" style="padding:0 6px 0 4px;gap:8px" onClick=${toggle} aria-label="Account menu">
-      <span style="width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(135deg,hsl(var(--accent-h) 85% 62%),#3fd6c3)">${(p.name || "T").slice(0, 1).toUpperCase()}</span>
+    <button class="userchip" onClick=${toggle} aria-label="Account menu">
+      <span class="av">${(p.name || "T").slice(0, 1).toUpperCase()}</span>
+      <span class="who"><b>${p.name || "Trader"}</b><small>TradeOS workspace</small></span>
       <${Icon} name="chevronDown" size=${14} class="hide-sm" />
     </button>`}>
     ${(close) => html`<div class="p-head"><b>${p.name || "Trader"}</b><div class="faint" style="font-size:12px">TradeOS workspace</div></div><div class="p-sep"></div>
@@ -212,61 +213,45 @@ function ThemeToggle() {
   const [, setV] = useState(0);
   useEffect(() => prefs.subscribe(() => setV((x) => x + 1)), []);
   const dark = document.documentElement.dataset.theme !== "light";
-  return html`<button class="btn ghost icon-only" title=${dark ? "Light mode" : "Dark mode"} aria-label="Toggle theme"
+  return html`<button class="round-btn" title=${dark ? "Light mode" : "Dark mode"} aria-label="Toggle theme"
     onClick=${() => prefs.set({ theme: dark ? "light" : "dark" })}><${Icon} name=${dark ? "sun" : "moon"} size=${18} /></button>`;
 }
 
 function ConnDot() {
   const st = useStore();
-  if (st.ws === "live") return html`<span class="btn ghost icon-only hide-sm" style="cursor:default;color:var(--up)" data-tip="Live data · updates every second" data-tip-pos="bottom"><${Icon} name="wifi" size=${17} /></span>`;
+  if (st.ws === "live") return html`<span class="round-btn hide-lg" style="cursor:default;color:var(--up)" data-tip="Live data · updates every second" data-tip-pos="bottom"><${Icon} name="wifi" size=${17} /></span>`;
   const label = st.ws === "offline" ? "Offline · polling" : "Reconnecting";
   return html`<span class=${cx("badge", st.ws === "offline" ? "down" : "warn")}><${Icon} name="wifiOff" size=${13} />${label}</span>`;
 }
 
-function Topbar({ route }) {
+function Topnav({ route }) {
+  const st = useStore();
+  const s = st.snap;
   const sym = route.params?.symbol;
-  return html`<header class="topbar">
-    <${Link} to="/" class="topbar-logo" aria-label="TradeOS home"><${Logo} size=${26} /></${Link}>
-    <h1 class="ellipsis">${route.route.title}${sym ? html`<span class="crumb"> / ${sym}</span>` : ""}</h1>
+  const nOpen = openPositions(s).length;
+  return html`<header class="topnav">
+    <${Link} to="/" class="brand" aria-label="TradeOS home"><span class="mark"><${Logo} size=${38} /></span><span class="word">TradeOS</span></${Link}>
+    <nav class="navpill" aria-label="Main">
+      ${ROUTES.map((r) => html`<${Link} to=${r.path} class=${cx(route.route.path === r.path && "active")} title=${r.title} aria-label=${r.title}>
+        <${Icon} name=${r.icon} size=${17} /><span class="lbl">${r.title}</span>
+        ${r.page === "positions" && nOpen > 0 && html`<span class="nav-dot">${nOpen}</span>`}
+        ${r.page === "activity" && st.unread > 0 && html`<span class="nav-dot">${Math.min(99, st.unread)}</span>`}
+      </${Link}>`)}
+    </nav>
+    <h1 class="page-title ellipsis">${route.route.title}${sym ? html`<span class="crumb"> / ${sym}</span>` : ""}</h1>
     <div class="spacer"></div>
-    <button class="search-btn hide-sm" onClick=${openPalette}><${Icon} name="search" size=${16} /><span class="sb-text">Search or run a command…</span><kbd>⌘K</kbd></button>
-    <button class="btn ghost icon-only show-sm" onClick=${openPalette} aria-label="Search"><${Icon} name="search" size=${18} /></button>
-    <button class="btn sm jarvis-btn hide-sm" onClick=${openJarvis} title="Ask Jarvis (⌘J)"><${Icon} name="sparkles" size=${15} />Jarvis</button>
+    <button class="search-btn" onClick=${openPalette} aria-label="Search"><${Icon} name="search" size=${17} /><span class="sb-text">Search markets, pages, actions…</span><kbd>⌘K</kbd></button>
     <${ConnDot} />
     <${EnginePill} />
-    <button class="btn danger sm hide-sm" onClick=${controls.killSwitch} title="Emergency controls"><${Icon} name="octagon" size=${15} />Kill switch</button>
+    <div class="equity-chip" title="Account equity and today's realized P&L">
+      <span class="ec-ico"><${Icon} name="wallet" size=${15} /></span>
+      <span><b>${s ? fmtUsd(s.equity) : "—"}</b><small>Today <${Pnl} value=${s?.realized_today} /></small></span>
+    </div>
+    <button class="round-btn hide-sm" onClick=${controls.killSwitch} title="Emergency controls / kill switch" aria-label="Emergency controls" style="color:var(--down)"><${Icon} name="octagon" size=${18} /></button>
     <${Bell} />
     <span class="hide-sm"><${ThemeToggle} /></span>
     <${UserMenu} />
   </header>`;
-}
-
-function Sidebar({ route }) {
-  const st = useStore();
-  const s = st.snap;
-  const p = prefs.get();
-  const groups = [...new Set(ROUTES.map((r) => r.group))];
-  const nOpen = openPositions(s).length;
-  return html`<aside class="sidebar">
-    <${Link} to="/" class="brand"><span class="mark"><${Logo} size=${30} /></span><span class="brand-text">TradeOS<small>${modeLabel(s?.mode)}</small></span></${Link}>
-    <nav class="nav" aria-label="Main">
-      ${groups.map((g) => html`<div class="nav-group"><span class="label">${g}</span>
-        ${ROUTES.filter((r) => r.group === g).map((r) => html`<${Link} to=${r.path} class=${cx(route.route.path === r.path && "active")} title=${r.title}>
-          <${Icon} name=${r.icon} size=${18} /><span>${r.title}</span>
-          ${r.page === "positions" && nOpen > 0 && html`<span class="count live">${nOpen}</span>`}
-          ${r.page === "activity" && st.unread > 0 && html`<span class="count">${st.unread}</span>`}
-        </${Link}>`)}</div>`)}
-    </nav>
-    <div class="sidebar-foot">
-      <div class="acct-card">
-        <div class="row between"><span class="label">Equity</span><span class=${cx("badge", s?.mode === "DELTA_DEMO" ? "accent" : "")}>${modeLabel(s?.mode)}</span></div>
-        <div class="big num">${s ? fmtUsd(s.equity) : "—"}</div>
-        <div class="row between" style="font-size:12.5px"><span class="muted">Today</span><${Pnl} value=${s?.realized_today} /></div>
-        <div class="row between" style="font-size:12.5px"><span class="muted">Open P&L</span><${Pnl} value=${s ? unrealizedTotal(s) : null} /></div>
-      </div>
-      <button class="btn ghost sm collapse-btn" onClick=${() => prefs.set({ collapsed: !p.collapsed })} title="Collapse sidebar"><${Icon} name="sidebar" size=${16} /></button>
-    </div>
-  </aside>`;
 }
 
 function TabBar({ route }) {
@@ -403,17 +388,15 @@ function App() {
   useEffect(() => prefs.subscribe(() => setV((x) => x + 1)), []);
   const route = resolve(st.route.path);
   const Page = usePage(route.route.page);
-  const collapsed = prefs.get().collapsed;
 
   useEffect(() => {
     document.title = `${route.route.title}${route.params.symbol ? " · " + route.params.symbol : ""} · TradeOS`;
     if (route.path !== st.route.path && !route.params.symbol) history.replaceState({}, "", route.path + (st.route.search || ""));
   }, [route.route.path, route.params.symbol]);
 
-  return html`<div class=${cx("shell", collapsed && "collapsed")}>
-    <${Sidebar} route=${route} />
+  return html`<div class="shell">
     <div class="main">
-      <${Topbar} route=${route} />
+      <${Topnav} route=${route} />
       <main class="content" id="content">
         <${Banners} />
         ${Page ? html`<${Page} params=${route.params} search=${st.route.search || location.search} />` : html`<div class="stack"><div class="skeleton" style="height:120px"></div><div class="skeleton" style="height:320px"></div></div>`}

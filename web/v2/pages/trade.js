@@ -21,7 +21,7 @@ function PositionCard({ m }) {
   if (!p) {
     return html`<${Card} title="Position" sub="Flat">
       <div class="stack-sm">
-        <div class="row" style="gap:10px"><div class="engine-orb paused" style="width:34px;height:34px;border-radius:10px"><${Icon} name="clock" size=${16} /></div>
+        <div class="row" style="gap:10px"><div class="engine-orb paused" style="width:34px;height:34px;border-radius:50%"><${Icon} name="clock" size=${16} /></div>
           <div class="grow" style="min-width:0"><div style="font-weight:600">No open position</div><div class="faint ellipsis" style="font-size:12.5px" title=${decisionText(m)}>${decisionText(m)}</div></div></div>
       </div>
     </${Card}>`;
@@ -160,7 +160,7 @@ function StrategyCard({ m, s }) {
   return html`<${Card} title="Strategy" sub=${`slot ${slot.tag}`}
     actions=${html`<${Toggle} checked=${slot.enabled} onChange=${toggle} tone="up" title="Trading on/off for this coin" />`}>
     <div class="stack-sm">
-      <div class="row" style="gap:10px"><div class="engine-orb on" style="width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent);box-shadow:none"><${Icon} name="nodes" size=${16} /></div>
+      <div class="row" style="gap:10px"><div class="engine-orb on" style="width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--accent);box-shadow:none"><${Icon} name="nodes" size=${16} /></div>
         <div class="grow"><b>${strategyLabel(slot.name)}</b><div class="faint" style="font-size:12.5px">${slot.resolution || "—"} candles · ${slot.risk_pct}% risk / trade</div></div></div>
       <div class="chips">
         ${Object.entries(slot.effective_params || {}).map(([k, v]) => html`<span class=${cx("chip", changed.some(([c]) => c === k) && "changed")}>${paramInfo(k).label} <b>${typeof v === "boolean" ? (v ? "on" : "off") : v}</b></span>`)}

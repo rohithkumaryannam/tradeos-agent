@@ -6,7 +6,6 @@ import { api, prefs, sameValue, fmtTime, fmtDur, download, toCSV, TIMEFRAMES } f
 import { controls, modeLabel } from "../app.js";
 
 const SECTIONS = [["general", "General", "sliders"], ["engine", "Engine", "server"], ["notify", "Notifications", "bell"], ["look", "Appearance", "sun"], ["data", "Data & export", "download"], ["security", "Security", "lock"], ["about", "About", "info"]];
-const ACCENTS = [[250, "Violet"], [222, "Blue"], [192, "Cyan"], [165, "Teal"], [142, "Green"], [32, "Amber"], [345, "Rose"]];
 const EVENTS = [["entry", "Entries"], ["exit", "Exits"], ["error", "Errors"], ["bracket", "Bracket warnings"], ["risk", "Risk events"], ["reject", "Rejected entries"]];
 
 function Row({ title, desc, children, source }) {
@@ -90,10 +89,8 @@ function Look() {
   const p = usePrefs();
   return html`<${Card} title="Appearance" sub="Stored on this device" flush>
     <${Row} title="Theme"><${Seg} value=${p.theme} onChange=${(x) => prefs.set({ theme: x })} options=${[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]} /></${Row}>
-    <${Row} title="Accent colour"><div class="swatches">${ACCENTS.map(([h, n]) => html`<button title=${n} class=${p.accent === h && "on"} style=${{ background: `hsl(${h} 90% 64%)` }} onClick=${() => prefs.set({ accent: h })} aria-label=${n}></button>`)}</div></${Row}>
     <${Row} title="Density" desc="Compact fits more on screen."><${Seg} value=${p.density} onChange=${(x) => prefs.set({ density: x })} options=${[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></${Row}>
     <${Row} title="Times" desc="How timestamps and chart axes are shown."><${Seg} value=${p.utc ? "utc" : "local"} onChange=${(x) => prefs.set({ utc: x === "utc" })} options=${[{ value: "local", label: "Local time" }, { value: "utc", label: "UTC" }]} /></${Row}>
-    <${Row} title="Collapsed sidebar" desc="Icons only, on wide screens."><${Toggle} checked=${p.collapsed} onChange=${(x) => prefs.set({ collapsed: x })} /></${Row}>
   </${Card}>`;
 }
 
