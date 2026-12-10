@@ -5,8 +5,9 @@ import { useStore, store, act, openModal, refreshConfig, toast } from "../lib/st
 import { api, fmtUsd, fmtPct, fmtPrice, fmtCompact, isNum, tone, strategyLabel, paramInfo, coinMeta } from "../lib/util.js";
 import { openSlotEditor, decisionText } from "../lib/widgets.js";
 import { Link, navigate } from "../app.js";
+import { healthBadge } from "./checks.js";
 
-function SlotCard({ slot, s, stats, catalog }) {
+function SlotCard({ slot, s, stats, catalog, health }) {
   const sym = slot.symbols?.[0];
   const m = s?.markets?.[sym];
   const defaults = catalog.find((c) => c.name === slot.name)?.params || {};
@@ -19,6 +20,8 @@ function SlotCard({ slot, s, stats, catalog }) {
     act(() => api("/api/markets/" + encodeURIComponent(sym), { method: "DELETE" }), { ok: `${sym} removed`, fail: "Couldn't remove market" });
   };
   const pnl = stats?.total_pnl;
+  const [healthTone, healthLabel] = health ? healthBadge(health) : [];
+  const healthNote = health && (health.paused || ["watch", "broken"].includes(health.health?.status));
   return html`<div class=${cx("card slot-card hover", !slot.enabled && "off")} style=${!slot.enabled ? "opacity:.8" : ""}>
     <div class="sc-head">
       ${sym ? html`<${CoinIcon} symbol=${sym} />` : html`<div class="coin" style="background:var(--surface-3)">∗</div>`}
@@ -35,6 +38,7 @@ function SlotCard({ slot, s, stats, catalog }) {
         <div class="grow" style="min-width:0"><div style="font-weight:650">${strategyLabel(slot.name)}</div>
           <div class="faint" style="font-size:12.5px">${slot.resolution || "—"} · ${slot.risk_pct}% risk/trade${!slot.enabled ? " · paused" : ""}</div></div>
       </div>
+      ${healthNote && html`<${Link} to="/checks" title=${health.paused?.reason || health.health?.reason || ""} style="align-self:flex-start"><${Badge} tone=${healthTone}>Health check: ${healthLabel.toLowerCase()}</${Badge}></${Link}>`}
       <div class="chips">${Object.entries(slot.effective_params || {}).map(([k, v]) => html`<span class=${cx("chip", changed.has(k) && "changed")} title=${paramInfo(k).hint}>${paramInfo(k).label} <b>${typeof v === "boolean" ? (v ? "on" : "off") : v}${paramInfo(k).unit === "× stop distance" ? "×" : ""}</b></span>`)}</div>
       <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         <div class="card" style="padding:10px 12px;box-shadow:none;background:var(--surface-2)"><div class="faint" style="font-size:11.5px">Trades</div><b class="num">${stats?.trades ?? 0}</b></div>
@@ -46,6 +50,7 @@ function SlotCard({ slot, s, stats, catalog }) {
     <div class="sc-foot">
       <${Button} size="sm" variant="primary" icon="edit" onClick=${() => openSlotEditor(slot)}>Edit strategy</${Button}>
       ${sym && html`<${Link} to=${"/backtest?symbol=" + sym} class="btn sm"><${Icon} name="flask" size=${15} />Backtest</${Link}>`}
+      ${sym && html`<${Link} to=${"/paper?copy=" + encodeURIComponent(slot.tag)} class="btn sm" title="Start a paper test with exactly these settings, then change one"><${Icon} name="copy" size=${15} />Copy to paper</${Link}>`}
       <span class="grow"></span>
       <${Popover} width="210px" trigger=${({ toggle }) => html`<${Button} size="sm" variant="ghost" icon="more" onClick=${toggle} aria-label="More" />`}>
         ${(close) => html`${sym && html`<button class="p-item" onClick=${() => { close(); navigate("/trade/" + sym); }}><${Icon} name="candles" size=${16} />Open chart</button>`}
@@ -135,6 +140,13 @@ export default function Strategies({ search }) {
   const catalog = st.catalog || [];
   const by = s?.analytics?.by_strategy || {};
   useEffect(() => { if (new URLSearchParams(search || "").get("add")) { openAddMarket(); history.replaceState({}, "", "/strategies"); } }, []);
+  const [health, setHealth] = useState({});
+  useEffect(() => {
+    const load = () => api("/api/checks").then((r) => setHealth(Object.fromEntries(r.slots.map((x) => [x.tag, x])))).catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, []);
   const enabled = slots.filter((x) => x.enabled).length;
   const inUse = [...new Set(slots.map((x) => x.name))];
   return html`<div class="stack">
@@ -148,7 +160,7 @@ export default function Strategies({ search }) {
     </div>
     <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: "coins", label: "Per-coin control", count: slots.length }, { value: "library", label: "Strategy library", count: catalog.filter((c) => c.name !== "combo").length }]} />
     ${tab === "coins" ? (slots.length
-      ? html`<div class="grid g-slots">${slots.map((slot) => html`<${SlotCard} key=${slot.tag} slot=${slot} s=${s} stats=${by[slot.tag]} catalog=${catalog} />`)}</div>`
+      ? html`<div class="grid g-slots">${slots.map((slot) => html`<${SlotCard} key=${slot.tag} slot=${slot} s=${s} stats=${by[slot.tag]} catalog=${catalog} health=${health[slot.tag]} />`)}</div>`
       : s ? html`<${Empty} icon="nodes" title="No per-coin slots" body="This engine runs a single global strategy. Add a market to create per-coin slots." action=${html`<${Button} variant="primary" icon="plus" onClick=${openAddMarket}>Add market</${Button}>`} />`
         : html`<div class="grid g-auto">${[1, 2, 3].map(() => html`<div class="card" style="height:300px"><div class="skeleton" style="height:100%"></div></div>`)}</div>`)
     : html`<${Library} catalog=${catalog} slots=${slots} />`}

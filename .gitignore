@@ -13,6 +13,7 @@ logs/
 *.log
 data/runtime_state.json
 data/paper_lab.*
+data/checks.*
 
 # Local Claude settings
 .claude/settings.local.json

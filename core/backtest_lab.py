@@ -121,6 +121,16 @@ def start(params: dict) -> dict:
     return _public(job)
 
 
+def run_blocking(params: dict) -> dict:
+    """Run one replay in the child process and wait for it. Kept off the
+    dashboard's job list, so the strategy checks never block a backtest."""
+    job = {"params": params, "status": "running"}
+    _supervise(job)
+    if job["status"] != "done":
+        raise RuntimeError(job.get("error") or "replay failed")
+    return job["result"]
+
+
 def get(job_id: str) -> dict | None:
     job = _jobs.get(job_id)
     return _public(job, full=True) if job else None
@@ -207,7 +217,10 @@ class _ReplayClient:
         return []
 
 
-def _load_candles(symbol: str, resolution: str, days: int, warmup_bars: int, emit) -> tuple:
+def _load_candles(symbol: str, resolution: str, days: int, warmup_bars: int, emit,
+                  source: str | None = None) -> tuple:
+    """source="testnet" replays the demo exchange's own prices (what the demo
+    bot saw); anything else uses the real market."""
     from core.agent import _RES_SECONDS
     from core.delta_client import DeltaClient
 
@@ -215,7 +228,8 @@ def _load_candles(symbol: str, resolution: str, days: int, warmup_bars: int, emi
     end = int(time.time()) // seconds * seconds          # exclude the forming bar
     start = end - days * 86400 - warmup_bars * seconds
     CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / f"{symbol}-{resolution}.json"
+    testnet = source == "testnet"
+    path = CACHE / f"{symbol}-{resolution}{'-testnet' if testnet else ''}.json"
     cached = {}
     try:
         cached = json.loads(path.read_text())
@@ -224,7 +238,7 @@ def _load_candles(symbol: str, resolution: str, days: int, warmup_bars: int, emi
     rows = {int(c["time"]): c for c in cached.get("candles", [])}
     contract_size = cached.get("contract_size")
 
-    public = DeltaClient(base_url=PUBLIC_API)
+    public = DeltaClient() if testnet else DeltaClient(base_url=PUBLIC_API)
     if not contract_size:
         try:  # size positions like the live (testnet) product when possible
             contract_size = float(DeltaClient().get_product(symbol).get("contract_value") or 0)
@@ -295,7 +309,8 @@ def run(params: dict, emit) -> dict:
         required = int(getattr(load_strategy(strategy, params["params"]), "required_candles", 50) or 50)
         lookback = max(300, required + 5)
         emit({"stage": "downloading candles", "progress": 0.0})
-        candles, contract_size, gaps = _load_candles(symbol, resolution, params["days"], lookback, emit)
+        candles, contract_size, gaps = _load_candles(symbol, resolution, params["days"], lookback, emit,
+                                                     params.get("source"))
         emit({"stage": "simulating", "progress": 0.2})
         risk = risk_config(params)
         with tempfile.TemporaryDirectory(prefix="tradeos-lab-") as directory:

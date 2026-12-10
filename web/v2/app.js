@@ -20,6 +20,7 @@ export const ROUTES = [
   { path: "/risk", page: "risk", title: "Risk", icon: "shield", group: "Control", key: "r" },
   { path: "/backtest", page: "backtest", title: "Backtest Lab", icon: "flask", group: "Control", key: "b" },
   { path: "/paper", page: "paper", title: "Paper Lab", icon: "bot", group: "Control", key: "l" },
+  { path: "/checks", page: "checks", title: "Checks", icon: "target", group: "Control", key: "c" },
   { path: "/journal", page: "journal", title: "Journal", icon: "book", group: "Insights", key: "j" },
   { path: "/analytics", page: "analytics", title: "Analytics", icon: "pie", group: "Insights", key: "a" },
   { path: "/ai", page: "jarvis", title: "Jarvis", icon: "sparkles", group: "Insights", key: "i" },
@@ -230,6 +231,8 @@ function Topnav({ route }) {
   const s = st.snap;
   const sym = route.params?.symbol;
   const nOpen = openPositions(s).length;
+  // On a narrow bar the pills scroll; keep the current page's pill in view.
+  useEffect(() => { document.querySelector(".navpill a.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [route.route.path]);
   return html`<header class="topnav">
     <${Link} to="/" class="brand" aria-label="TradeOS home"><span class="mark"><${Logo} size=${38} /></span><span class="word">TradeOS</span></${Link}>
     <nav class="navpill" aria-label="Main">

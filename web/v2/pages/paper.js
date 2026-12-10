@@ -1,17 +1,30 @@
-import { html, useState, useEffect } from "../lib/preact.js";
+import { html, useState, useEffect, useRef } from "../lib/preact.js";
 import { Button, Card, Stat, Badge, Select, Field, NumberInput, Toggle, Empty, Callout, SideChip, Pnl, CoinIcon, confirmDialog, cx } from "../lib/ui.js";
 import { useStore, act, slotFor, store, refreshTrades } from "../lib/store.js";
-import { api, fmtUsd, fmtPct, fmtPrice, fmtDur, fmtTime, isNum, tone, strategyLabel, timeAgo } from "../lib/util.js";
+import { api, fmtUsd, fmtPct, fmtPrice, fmtDur, fmtTime, isNum, tone, strategyLabel, timeAgo, paramInfo, sameValue } from "../lib/util.js";
 import { AreaChart, CompareChart } from "../lib/charts.js";
 import { cumulativePnl, applyToDemo } from "../lib/widgets.js";
 import { ParamFields } from "./backtest.js";
 
 const LAB = "/api/paper-lab";
 
-function NewTest({ onCreated, full }) {
+/** "Demo copy", plus whatever differs from the demo bot's slot. */
+function copyLabel(src, now) {
+  const changed = [];
+  if (now.strategy !== src.name) changed.push(strategyLabel(now.strategy));
+  if (now.symbol !== src.symbols[0]) changed.push(now.symbol);
+  if (now.resolution !== src.resolution) changed.push(now.resolution);
+  if (!sameValue(now.risk, src.risk_pct)) changed.push(`${now.risk}% risk`);
+  for (const [k, v] of Object.entries(now.params)) if (!sameValue(v, src.effective_params?.[k])) changed.push(`${paramInfo(k).label} ${v}`);
+  return (changed.length ? "Demo copy · " + changed.join(", ") : "Demo copy").slice(0, 60);
+}
+
+function NewTest({ onCreated, full, copyTag }) {
   const st = useStore();
   const catalog = (st.catalog || []).filter((c) => !["combo", "paused"].includes(c.name));
   const symbols = Object.keys(st.snap?.markets || {});
+  const slots = (st.snap?.slots || []).filter((x) => x.symbols?.length === 1 && x.name !== "paused");
+  const [copy, setCopy] = useState("");
   const [symbol, setSymbol] = useState("");
   const [strategy, setStrategy] = useState("");
   const [tf, setTf] = useState("");
@@ -24,23 +37,40 @@ function NewTest({ onCreated, full }) {
   const strat = strategy || catalog[0]?.name || "";
   const meta = catalog.find((c) => c.name === strat);
   const resolutions = meta?.resolutions || [meta?.resolution || "15m"];
-  useEffect(() => { setVals({ ...(meta?.params || {}) }); setTf(""); }, [strat, meta ? 1 : 0]);
+  const source = slots.find((x) => x.tag === copy);
+  // A copied slot's own settings, while its strategy is the one picked.
+  useEffect(() => {
+    const src = source?.name === strat ? source : null;
+    setVals({ ...(meta?.params || {}), ...(src?.effective_params || {}) });
+    setTf(src?.resolution || "");
+  }, [strat, copy, meta ? 1 : 0]);
+  const pick = (tag) => {
+    const src = slots.find((x) => x.tag === tag);
+    setCopy(src ? tag : "");
+    if (!src) return;
+    setStrategy(src.name); setSymbol(src.symbols[0]); setRisk(src.risk_pct); setLiveExits(true);
+  };
+  const copied = useRef(false);
+  useEffect(() => { if (copyTag && slots.length && !copied.current) { copied.current = true; pick(copyTag); } }, [copyTag, slots.length]);
 
   const create = async () => {
     const params = Object.fromEntries(Object.entries(meta.params || {}).map(([k, d]) => {
       const v = vals[k] ?? d;
       return [k, typeof d === "number" ? Number(v) : v];
     }));
+    const label = source ? copyLabel(source, { strategy: strat, symbol: sym, resolution: tf || meta.resolution, risk: Number(risk), params }) : "";
     setBusy(true);
     const r = await act(() => api(LAB, { method: "POST", body: { symbol: sym, strategy: strat, params, resolution: tf || undefined,
-      risk_pct: Number(risk), equity: Number(equity), bracket_owns_exit: liveExits } }),
+      risk_pct: Number(risk), equity: Number(equity), bracket_owns_exit: liveExits, label } }),
       { ok: `${strategyLabel(strat)} is now paper trading ${sym}`, fail: "Couldn't start the paper test", refresh: false });
     setBusy(false);
     if (r?.test) onCreated(r.test.id);
   };
 
   return html`<${Card} title="New paper test" icon="plus"><div class="stack">
-    <${Field} label="Strategy" hint=${meta?.description}><${Select} value=${strat} onChange=${setStrategy} options=${catalog.map((c) => ({ value: c.name, label: strategyLabel(c.name) }))} /></${Field}>
+    ${slots.length > 0 && html`<${Field} label="Copy from the demo bot" hint=${source ? "Same strategy, settings and risk as the demo bot. Start it as is to compare, or change one thing to test it." : ""}>
+      <${Select} value=${copy} onChange=${pick} options=${[{ value: "", label: "Start from scratch" }, ...slots.map((x) => ({ value: x.tag, label: `${x.symbols[0]} · ${strategyLabel(x.name)}${x.enabled ? "" : " (off)"}` }))]} /></${Field}>`}
+    <${Field} label="Strategy" hint=${meta?.description}><${Select} value=${strat} onChange=${(v) => { setCopy(""); setStrategy(v); }} options=${catalog.map((c) => ({ value: c.name, label: strategyLabel(c.name) }))} /></${Field}>
     <div class="grid g2 keep-sm">
       <${Field} label="Market"><${Select} value=${sym} onChange=${setSymbol} options=${symbols.map((x) => ({ value: x, label: x }))} /></${Field}>
       <${Field} label="Timeframe"><${Select} value=${tf || meta?.resolution || "15m"} onChange=${setTf} options=${resolutions} /></${Field}>
@@ -77,7 +107,7 @@ function Detail({ test, reload, onDeleted }) {
     <div class="card pad row wrap" style="gap:14px">
       <${CoinIcon} symbol=${test.symbol} size="lg" />
       <div class="grow"><div style="font-size:16px;font-weight:700">${name}</div>
-        <div class="faint" style="font-size:12.5px">${test.resolution} candles · ${test.full_balance ? "full balance, no leverage" : test.risk_pct + "% risk"} · started ${timeAgo(test.created_at * 1000)}</div></div>
+        <div class="faint" style="font-size:12.5px">${test.label ? test.label + " · " : ""}${test.resolution} candles · ${test.full_balance ? "full balance, no leverage" : test.risk_pct + "% risk"} · started ${timeAgo(test.created_at * 1000)}</div></div>
       ${!test.full_balance && slotFor(test.symbol) && html`<${Button} size="sm" variant="primary" icon="check" title="Run this strategy on the demo bot for this coin" onClick=${() => applyToDemo({ symbol: test.symbol, strategy: test.strategy, params: test.params, riskPct: test.risk_pct }, "a Paper Lab test")}>Use on demo bot</${Button}>`}
       ${p && html`<${Button} size="sm" variant="danger" onClick=${close}>Close trade</${Button}>`}
       <${Button} size="sm" icon=${test.paused ? "play" : "pause"} onClick=${() => run(test.paused ? "resume" : "pause", test.paused ? "Test resumed" : "Test paused; an open paper trade is still managed")}>${test.paused ? "Resume" : "Pause"}</${Button}>
@@ -119,7 +149,7 @@ function Compare({ tests, focus }) {
     const pts = [{ time: start, value: 0 }, ...curve.map(([ts, v]) => ({ time: Date.parse(ts) / 1000, value: v }))];
     return [...pts, { time: now, value: pts[pts.length - 1].value }];
   };
-  const lines = tests.map((t) => ({ id: t.id, label: `${strategyLabel(t.strategy)} · ${t.symbol}`, role: t.id === focus?.id ? "focus" : "context", data: toPts(t.created_at, t.curve || []) }));
+  const lines = tests.map((t) => ({ id: t.id, label: `${strategyLabel(t.strategy)} · ${t.symbol}${t.label ? " · " + t.label : ""}`, role: t.id === focus?.id ? "focus" : "context", data: toPts(t.created_at, t.curve || []) }));
   const t0 = Math.min(...tests.map((t) => t.created_at));
   const demo = (st.trades || []).filter((t) => t.exit_ts && Date.parse(t.exit_ts) / 1000 >= t0).sort((a, b) => Date.parse(a.exit_ts) - Date.parse(b.exit_ts));
   const equity = st.snap?.equity;
@@ -133,7 +163,8 @@ function Compare({ tests, focus }) {
   </${Card}>`;
 }
 
-export default function Paper() {
+export default function Paper({ search }) {
+  const copyTag = new URLSearchParams(search || "").get("copy") || "";
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState("");
   const [picked, setPicked] = useState("");
@@ -146,13 +177,13 @@ export default function Paper() {
     <div class="page-head"><div><h2>Paper Lab</h2><p>Try other strategies with pretend money while the main bot keeps trading. Each test has its own balance, uses real Delta prices, and never places an order.</p></div></div>
     ${failed && html`<${Callout} tone="warn" icon="alert" title="Couldn't load paper tests">${failed}</${Callout}>`}
     <div class="grid g-lab">
-      <${NewTest} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
+      <${NewTest} copyTag=${copyTag} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
       <div class="stack" style="min-width:0">
         <${Compare} tests=${tests} focus=${current} />
         <${Card} title="Running tests" sub=${tests.length ? "Best return first. Pick one to see its trades" : ""} flush>
           ${tests.length ? html`<div class="table-wrap"><table class="t"><thead><tr><th>Test</th><th>Trade now</th><th class="r">Return</th><th class="r hide-sm">Trades</th><th class="r hide-sm">Win rate</th><th class="r hide-sm">Drawdown</th></tr></thead>
             <tbody>${tests.map((t) => html`<tr key=${t.id} class="clickable" tabindex="0" aria-selected=${t.id === current.id} style=${t.id === current.id ? "background:var(--surface-2)" : ""} onClick=${() => setPicked(t.id)} onKeyDown=${(e) => e.key === "Enter" && setPicked(t.id)}>
-              <td><div class="row" style="gap:10px"><${CoinIcon} symbol=${t.symbol} size="sm" /><div><b>${strategyLabel(t.strategy)}</b><div class="faint" style="font-size:12px">${t.symbol} · ${t.resolution}</div></div></div></td>
+              <td><div class="row" style="gap:10px"><${CoinIcon} symbol=${t.symbol} size="sm" /><div><b>${strategyLabel(t.strategy)}</b><div class="faint" style="font-size:12px">${t.symbol} · ${t.resolution}${t.label ? " · " + t.label : ""}</div></div></div></td>
               <td>${t.position ? html`<${SideChip} side=${t.position.side} />` : html`<${Badge} tone=${t.error ? "warn" : ""}>${t.error ? "Data issue" : t.paused ? "Paused" : "Watching"}</${Badge}>`}</td>
               <td class=${cx("r num", tone(t.return_pct))}><b>${fmtPct(t.return_pct)}</b></td><td class="r num hide-sm">${t.trades}</td><td class="r num hide-sm">${isNum(t.win_rate) ? t.win_rate + "%" : "—"}</td><td class="r num hide-sm">${fmtPct(-t.max_drawdown_pct)}</td></tr>`)}</tbody></table></div>`
           : html`<${Empty} icon="bot" title=${data ? "No paper tests yet" : "Loading…"} body="Pick a strategy and a coin, then start. You can run several at once, even on the same coin." />`}

@@ -36,6 +36,7 @@ import yaml
 from core.settings import Settings
 from core.agent import Agent, _RES_SECONDS, strategy_meta
 from core import ai, alerts, audit, backtest_lab, paper_lab, state
+from core import checks as strategy_checks
 from core import db
 
 logging.basicConfig(level=logging.INFO,
@@ -110,6 +111,22 @@ _preload_overrides(settings)
 agent = Agent(settings)
 lab = paper_lab.PaperLab()
 
+
+def _health_pause(tag: str, reason: str):
+    """The health check switching a slot off: saved and audited exactly like
+    the dashboard's own on/off switch, plus an alert-worthy feed event."""
+    before = next((x for x in agent.slots() if x["tag"] == tag), None)
+    agent.update_sub(tag, enabled=False)
+    _persist()
+    after = next((x for x in agent.slots() if x["tag"] == tag), None)
+    _audit("slot.update", tag, before, after, actor="health check", detail=reason)
+    coin = ((after or {}).get("symbols") or [tag])[0]
+    with agent.lock:
+        agent._feed("risk", f"[{coin}] health check switched {tag} off for new entries. {reason}")
+
+
+slot_checks = strategy_checks.Checks(agent, _health_pause)
+
 @asynccontextmanager
 async def lifespan(app):
     _resume_from_state()
@@ -118,9 +135,14 @@ async def lifespan(app):
     except Exception:  # paper tests must never stop the live bot from booting
         log.exception("paper lab did not start")
     try:
+        slot_checks.start()
+    except Exception:  # nor may the strategy checks
+        log.exception("strategy checks did not start")
+    try:
         yield
     finally:
         lab.stop()
+        slot_checks.stop()
         with runner._control:  # so a heartbeat cannot re-take what we release
             runner._stop.set()
             if os.getenv("MONGODB_URI", "").strip():
@@ -1061,6 +1083,25 @@ def cancel_backtest(job_id: str):
     return {"cancelled": backtest_lab.cancel(job_id)}
 
 
+# ── strategy checks: health of each slot, and live trades vs the backtest ──
+@app.get("/api/checks")
+def strategy_checks_summary():
+    return JSONResponse(json.loads(json.dumps(slot_checks.summary(), default=str)))
+
+
+@app.post("/api/checks/compare")
+async def strategy_checks_compare(request: Request):
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+    days = body.get("days", 7) if isinstance(body, dict) else 7
+    if days not in (7, 30):
+        return _bad(ValueError("days must be 7 or 30"))
+    slot_checks.request_compare(days)
+    return {"queued": True, "days": days}
+
+
 # ── paper lab: other strategies on paper accounts, beside the live bot ──
 @app.get("/api/paper-lab")
 def paper_tests():
@@ -1133,7 +1174,7 @@ async def ws(socket: WebSocket):
 UI_ROUTES = (
     "/", "/dashboard", "/overview", "/trade", "/trade/{symbol}", "/markets",
     "/positions", "/orders", "/strategies", "/risk", "/journal", "/trades",
-    "/analytics", "/backtest", "/paper", "/ai", "/jarvis", "/activity", "/feed", "/system",
+    "/analytics", "/backtest", "/paper", "/checks", "/ai", "/jarvis", "/activity", "/feed", "/system",
     "/health", "/settings", "/bots",
 )
 
