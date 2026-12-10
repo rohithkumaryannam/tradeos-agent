@@ -38,8 +38,8 @@ from strategies.loader import load_strategy
 log = logging.getLogger("tradeos.paper_lab")
 
 PATH = Path(__file__).resolve().parent.parent / "data" / "paper_lab.json"
-POLL_SECONDS = 5  # Delta public API allows far more; 12 tests at most is ~150 calls a minute
-MAX_TESTS = 12
+POLL_SECONDS = 5  # Delta public API allows far more; one call per coin and timeframe in use, shared by its tests
+MAX_TESTS = 30
 CONFIG_KEYS = ("symbol", "strategy", "params", "resolution", "risk_pct", "equity",
                "fee_bps", "slippage_bps", "bracket_owns_exit", "full_balance", "risk")
 

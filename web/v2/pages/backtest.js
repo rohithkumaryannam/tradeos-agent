@@ -4,6 +4,7 @@ import { Button, Card, Stat, Badge, Seg, Select, Field, NumberInput, Toggle, Emp
 import { useStore, slotFor, act, toast, toastError } from "../lib/store.js";
 import { api, fmtUsd, fmtPct, fmtPrice, fmtNum, fmtDur, fmtTime, isNum, tone, strategyLabel, paramInfo, sameValue } from "../lib/util.js";
 import { AreaChart } from "../lib/charts.js";
+import { applyToDemo } from "../lib/widgets.js";
 
 const PERIODS = [7, 30, 90, 180, 365];
 
@@ -86,23 +87,9 @@ export default function Backtest({ search }) {
   };
   const cancel = () => job && api("/api/backtest/" + job.id, { method: "DELETE" }).then(() => setJob({ ...job, status: "cancelled" })).catch(() => {});
 
-  const apply = async () => {
-    if (!result || !slot) return;
-    const req = result.request || {};
-    const target = slotFor(req.symbol, s);
-    if (!target) return toastError(new Error("That market has no strategy slot"), "Can't apply");
-    const diffs = [];
-    if (target.name !== req.strategy) diffs.push(`Strategy: ${strategyLabel(target.name)} → ${strategyLabel(req.strategy)}`);
-    for (const [k, v] of Object.entries(req.params || {})) {
-      const cur = target.name === req.strategy ? target.effective_params?.[k] : undefined;
-      if (!sameValue(cur, v)) diffs.push(`${paramInfo(k).label}: ${cur ?? "—"} → ${v}`);
-    }
-    if (!diffs.length) return toast("Live settings already match this backtest", { tone: "info" });
-    if (!(await confirmDialog({ title: `Apply to ${req.symbol} live?`, confirm: "Apply to live", tone: "success",
-      body: html`<div class="stack-sm"><div>The next ${req.symbol} entry will use these settings. Open positions keep their current bracket.</div><div class="diff">${diffs.map((d) => html`<div class="diff-row" style="grid-template-columns:1fr"><span class="to">${d}</span></div>`)}</div></div>` }))) return;
-    const defaults = catalog.find((c) => c.name === req.strategy)?.params || {};
-    const overrides = Object.fromEntries(Object.entries(req.params || {}).filter(([k, v]) => !sameValue(v, defaults[k])));
-    act(() => api("/api/strategy/sub/" + encodeURIComponent(target.tag), { method: "POST", body: { name: req.strategy, reset_params: true, params: overrides } }), { ok: `${req.symbol} updated from backtest` });
+  const apply = () => {
+    const req = result?.request || {};
+    applyToDemo({ symbol: req.symbol, strategy: req.strategy, params: req.params }, "a backtest");
   };
 
   const running = job?.status === "running";
@@ -154,7 +141,7 @@ export default function Backtest({ search }) {
             <${CoinIcon} symbol=${result.symbol} size="lg" />
             <div class="grow"><div style="font-size:16px;font-weight:700">${strategyLabel(result.strategy)} on ${result.symbol}</div>
               <div class="faint" style="font-size:12.5px">${result.resolution} · ${result.request?.days} days · ${fmtTime(result.evaluation_start * 1000, { date: true })} → ${fmtTime(result.evaluation_end * 1000, { date: true })} · ${result.bracket_owns_exit ? "live-faithful exits" : "strategy exits"}</div></div>
-            ${slotFor(result.symbol, s) && !result.request?.full_balance && html`<${Button} variant="success solid" icon="check" onClick=${apply}>Apply to ${result.symbol}</${Button}>`}
+            ${slotFor(result.symbol, s) && !result.request?.full_balance && html`<${Button} variant="success solid" icon="check" onClick=${apply}>Use on demo bot</${Button}>`}
           </div>
           <div class="grid g3 keep-sm" style="grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr))">
             <${Stat} label="Return" value=${html`<span class=${tone(result.return_pct)}>${fmtPct(result.return_pct)}</span>`} sub=${`${fmtUsd(result.starting_equity, { compact: true })} → ${fmtUsd(result.final_equity, { compact: true })}`} />

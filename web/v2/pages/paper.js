@@ -1,9 +1,9 @@
 import { html, useState, useEffect } from "../lib/preact.js";
 import { Button, Card, Stat, Badge, Select, Field, NumberInput, Toggle, Empty, Callout, SideChip, Pnl, CoinIcon, confirmDialog, cx } from "../lib/ui.js";
-import { useStore, act } from "../lib/store.js";
+import { useStore, act, slotFor } from "../lib/store.js";
 import { api, fmtUsd, fmtPct, fmtPrice, fmtDur, fmtTime, isNum, tone, strategyLabel, timeAgo } from "../lib/util.js";
 import { AreaChart } from "../lib/charts.js";
-import { cumulativePnl } from "../lib/widgets.js";
+import { cumulativePnl, applyToDemo } from "../lib/widgets.js";
 import { ParamFields } from "./backtest.js";
 
 const LAB = "/api/paper-lab";
@@ -78,6 +78,7 @@ function Detail({ test, reload, onDeleted }) {
       <${CoinIcon} symbol=${test.symbol} size="lg" />
       <div class="grow"><div style="font-size:16px;font-weight:700">${name}</div>
         <div class="faint" style="font-size:12.5px">${test.resolution} candles · ${test.full_balance ? "full balance, no leverage" : test.risk_pct + "% risk"} · started ${timeAgo(test.created_at * 1000)}</div></div>
+      ${!test.full_balance && slotFor(test.symbol) && html`<${Button} size="sm" variant="primary" icon="check" title="Run this strategy on the demo bot for this coin" onClick=${() => applyToDemo({ symbol: test.symbol, strategy: test.strategy, params: test.params, riskPct: test.risk_pct }, "a Paper Lab test")}>Use on demo bot</${Button}>`}
       ${p && html`<${Button} size="sm" variant="danger" onClick=${close}>Close trade</${Button}>`}
       <${Button} size="sm" icon=${test.paused ? "play" : "pause"} onClick=${() => run(test.paused ? "resume" : "pause", test.paused ? "Test resumed" : "Test paused; an open paper trade is still managed")}>${test.paused ? "Resume" : "Pause"}</${Button}>
       <${Button} size="sm" variant="ghost" icon="trash" onClick=${remove}>Delete</${Button}>

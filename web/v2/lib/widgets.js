@@ -1,7 +1,7 @@
 // Trading widgets shared by several pages.
 import { html, useState, useMemo } from "./preact.js";
 import { Icon } from "./icons.js";
-import { Badge, Button, Card, CoinIcon, Empty, Pnl, Price, SideChip, Spark, cx, Ago, Field, NumberInput, Select, Toggle, Callout, DrawerFrame } from "./ui.js";
+import { Badge, Button, Card, CoinIcon, Empty, Pnl, Price, SideChip, Spark, cx, Ago, Field, NumberInput, Select, Toggle, Callout, DrawerFrame, confirmDialog } from "./ui.js";
 import { store, useStore, slotFor, openPositions, eventIcon, eventTitle, act, openModal, toast, refreshConfig } from "./store.js";
 import { api, fmtPrice, fmtUsd, fmtPct, tone, coinMeta, strategyLabel, timeAgo, paramInfo, isNum, sameValue } from "./util.js";
 import { navigate, controls, Link } from "../app.js";
@@ -191,6 +191,29 @@ export function openSlotEditor(slot) {
 }
 
 /** Cumulative realized P&L series from the trade ledger. */
+/** Put a tested strategy on the demo bot's slot for that coin, after showing
+ *  every change. Used by the Backtest Lab and the Paper Lab. */
+export async function applyToDemo({ symbol, strategy, params, riskPct }, source) {
+  const target = slotFor(symbol);
+  if (!target) return toast(`${symbol} is not one of the demo bot's coins`, { tone: "warn" });
+  const diffs = [];
+  if (!target.enabled) diffs.push(`${symbol}: off → on`);
+  if (target.name !== strategy) diffs.push(`Strategy: ${strategyLabel(target.name)} → ${strategyLabel(strategy)}`);
+  for (const [k, v] of Object.entries(params || {})) {
+    const cur = target.name === strategy ? target.effective_params?.[k] : undefined;
+    if (!sameValue(cur, v)) diffs.push(`${paramInfo(k).label}: ${cur ?? "—"} → ${v}`);
+  }
+  if (isNum(riskPct) && !sameValue(target.risk_pct, riskPct)) diffs.push(`Risk per trade: ${target.risk_pct ?? "—"}% → ${riskPct}%`);
+  if (!diffs.length) return toast(`The demo bot already runs this on ${symbol}`, { tone: "info" });
+  if (!(await confirmDialog({ title: `Use this on the demo bot for ${symbol}?`, confirm: "Use on demo bot", tone: "success",
+    body: html`<div class="stack-sm"><div>The demo bot places real orders on your Delta testnet account. The next ${symbol} entry uses these settings; a trade already open keeps its stop.</div><div class="diff">${diffs.map((d) => html`<div class="diff-row" style="grid-template-columns:1fr"><span class="to">${d}</span></div>`)}</div></div>` }))) return;
+  const defaults = (store.catalog || []).find((c) => c.name === strategy)?.params || {};
+  const overrides = Object.fromEntries(Object.entries(params || {}).filter(([k, v]) => !sameValue(v, defaults[k])));
+  return act(() => api("/api/strategy/sub/" + encodeURIComponent(target.tag), { method: "POST",
+    body: { name: strategy, reset_params: true, params: overrides, enabled: true, ...(isNum(riskPct) ? { risk_pct: riskPct } : {}) } }),
+    { ok: `Demo bot now runs ${strategyLabel(strategy)} on ${symbol}`, okBody: `From ${source}` });
+}
+
 export function cumulativePnl(trades) {
   let run = 0;
   return [...(trades || [])].filter((t) => t.exit_ts).sort((a, b) => Date.parse(a.exit_ts) - Date.parse(b.exit_ts))
