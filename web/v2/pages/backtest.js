@@ -7,7 +7,7 @@ import { AreaChart } from "../lib/charts.js";
 
 const PERIODS = [7, 30, 90, 180, 365];
 
-function ParamFields({ defaults, vals, setVals, live }) {
+export function ParamFields({ defaults, vals, setVals, live }) {
   return html`<div class="param-grid">${Object.entries(defaults).map(([k, d]) => {
     const info = paramInfo(k);
     const v = vals[k] ?? d;
@@ -154,7 +154,7 @@ export default function Backtest({ search }) {
             <${CoinIcon} symbol=${result.symbol} size="lg" />
             <div class="grow"><div style="font-size:16px;font-weight:700">${strategyLabel(result.strategy)} on ${result.symbol}</div>
               <div class="faint" style="font-size:12.5px">${result.resolution} · ${result.request?.days} days · ${fmtTime(result.evaluation_start * 1000, { date: true })} → ${fmtTime(result.evaluation_end * 1000, { date: true })} · ${result.bracket_owns_exit ? "live-faithful exits" : "strategy exits"}</div></div>
-            ${slotFor(result.symbol, s) && html`<${Button} variant="success solid" icon="check" onClick=${apply}>Apply to ${result.symbol}</${Button}>`}
+            ${slotFor(result.symbol, s) && !result.request?.full_balance && html`<${Button} variant="success solid" icon="check" onClick=${apply}>Apply to ${result.symbol}</${Button}>`}
           </div>
           <div class="grid g3 keep-sm" style="grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr))">
             <${Stat} label="Return" value=${html`<span class=${tone(result.return_pct)}>${fmtPct(result.return_pct)}</span>`} sub=${`${fmtUsd(result.starting_equity, { compact: true })} → ${fmtUsd(result.final_equity, { compact: true })}`} />

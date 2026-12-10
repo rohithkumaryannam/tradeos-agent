@@ -95,7 +95,7 @@ export function MarketCard({ m, slot }) {
 /** Edit one coin's strategy slot: strategy, params, risk, on/off. */
 export function SlotEditor({ slot, close }) {
   const st = useStore();
-  const catalog = (st.catalog || []).filter((c) => c.name !== "combo");
+  const catalog = (st.catalog || []).filter((c) => c.name !== "combo" && !c.full_balance);
   const [name, setName] = useState(slot.name);
   const strat = catalog.find((c) => c.name === name);
   const defaults = strat?.params || {};

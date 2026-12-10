@@ -38,10 +38,24 @@ _lock = threading.Lock()
 
 
 # ── parent side ───────────────────────────────────────────────────────────
+def risk_config(params: dict):
+    """Risk settings for a validated request. A `full_balance` strategy is
+    sized like a spot buy: the whole balance (less 0.5% for costs), never
+    leveraged, with none of the stop-based limits."""
+    from core.settings import RiskConfig
+
+    limits, risk_pct = dict(params.get("risk", {})), params["risk_pct"]
+    if params.get("full_balance"):
+        risk_pct = 99.0 * 0.995  # % lost at the placeholder stop 99% below entry
+        limits.update(max_leverage=1, max_stop_distance_pct=99.5, max_portfolio_risk_pct=99.0,
+                      max_daily_loss_pct=99.0, max_consecutive_losses=1_000_000)
+    return RiskConfig(account_equity=params["equity"], risk_per_trade_pct=risk_pct, **limits)
+
+
 def validate(raw: dict, *, risk: dict, default_risk_pct: float) -> dict:
     """Normalise a dashboard request; raises ValueError with a readable message."""
     from core.agent import Agent, strategy_meta
-    from strategies.loader import available_strategies
+    from strategies.loader import available_strategies, load_strategy
 
     if not isinstance(raw, dict):
         raise ValueError("expected an object")
@@ -52,6 +66,7 @@ def validate(raw: dict, *, risk: dict, default_risk_pct: float) -> dict:
     if strategy in ("combo", "paused") or strategy not in available_strategies():
         raise ValueError(f"unknown strategy: {strategy or '—'}")
     params = Agent._clean_params(strategy, raw.get("params") or {})
+    full_balance = bool(getattr(load_strategy(strategy, params), "full_balance", False))
     meta = strategy_meta(strategy)
     resolution = str(raw.get("resolution") or meta.get("resolution") or "15m")
     if meta.get("resolutions") and resolution not in meta["resolutions"]:
@@ -70,10 +85,11 @@ def validate(raw: dict, *, risk: dict, default_risk_pct: float) -> dict:
     return {
         "symbol": symbol, "strategy": strategy, "params": params, "resolution": resolution,
         "days": number("days", 30, 1, MAX_DAYS, int),
-        "fee_bps": number("fee_bps", 5, 0, 100),
+        "fee_bps": number("fee_bps", 10 if full_balance else 5, 0, 100),
         "slippage_bps": number("slippage_bps", 2, 0, 100),
         "equity": number("equity", 10_000, 100, 10_000_000),
-        "risk_pct": number("risk_pct", default_risk_pct, 0.05, 5),
+        "risk_pct": 100.0 if full_balance else number("risk_pct", default_risk_pct, 0.05, 5),
+        "full_balance": full_balance,
         "bracket_owns_exit": raw.get("bracket_owns_exit", True) is not False,
         "risk": {k: risk[k] for k in (
             "stop_loss_pct", "take_profit_pct", "min_reward_risk", "max_stop_distance_pct",
@@ -271,7 +287,7 @@ def run(params: dict, emit) -> dict:
     from core import db
     from core.agent import Agent, strategy_meta
     from core.backtest import simulate
-    from core.settings import RiskConfig, Settings
+    from core.settings import Settings
     from strategies.loader import load_strategy
 
     with db.offline():
@@ -281,8 +297,7 @@ def run(params: dict, emit) -> dict:
         emit({"stage": "downloading candles", "progress": 0.0})
         candles, contract_size, gaps = _load_candles(symbol, resolution, params["days"], lookback, emit)
         emit({"stage": "simulating", "progress": 0.2})
-        risk = RiskConfig(account_equity=params["equity"], risk_per_trade_pct=params["risk_pct"],
-                          **params.get("risk", {}))
+        risk = risk_config(params)
         with tempfile.TemporaryDirectory(prefix="tradeos-lab-") as directory:
             settings = Settings(mode="PAPER", symbols=[symbol], resolution=resolution,
                                 lookback=lookback, strategy_name=strategy,
@@ -295,6 +310,9 @@ def run(params: dict, emit) -> dict:
                 progress=lambda done, total: emit({"progress": round(0.2 + 0.8 * done / total, 4)}),
             )
             trades = list(agent.trades)
+    if params.get("full_balance"):  # no real stop, so R means nothing
+        trades = [{**t, "r": None} for t in trades]
+        report["analytics"]["avg_r"] = None
     report.pop("assumptions", None)
     return {
         **report,

@@ -1,0 +1,138 @@
+import { html, useState, useEffect } from "../lib/preact.js";
+import { Button, Card, Stat, Badge, Select, Field, NumberInput, Toggle, Empty, Callout, SideChip, Pnl, CoinIcon, confirmDialog, cx } from "../lib/ui.js";
+import { useStore, act } from "../lib/store.js";
+import { api, fmtUsd, fmtPct, fmtPrice, fmtDur, fmtTime, isNum, tone, strategyLabel, timeAgo } from "../lib/util.js";
+import { AreaChart } from "../lib/charts.js";
+import { cumulativePnl } from "../lib/widgets.js";
+import { ParamFields } from "./backtest.js";
+
+const LAB = "/api/paper-lab";
+
+function NewTest({ onCreated, full }) {
+  const st = useStore();
+  const catalog = (st.catalog || []).filter((c) => !["combo", "paused"].includes(c.name));
+  const symbols = Object.keys(st.snap?.markets || {});
+  const [symbol, setSymbol] = useState("");
+  const [strategy, setStrategy] = useState("");
+  const [tf, setTf] = useState("");
+  const [vals, setVals] = useState({});
+  const [risk, setRisk] = useState(1);
+  const [equity, setEquity] = useState(10000);
+  const [liveExits, setLiveExits] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const sym = symbol || symbols[0] || "";
+  const strat = strategy || catalog[0]?.name || "";
+  const meta = catalog.find((c) => c.name === strat);
+  const resolutions = meta?.resolutions || [meta?.resolution || "15m"];
+  useEffect(() => { setVals({ ...(meta?.params || {}) }); setTf(""); }, [strat, meta ? 1 : 0]);
+
+  const create = async () => {
+    const params = Object.fromEntries(Object.entries(meta.params || {}).map(([k, d]) => {
+      const v = vals[k] ?? d;
+      return [k, typeof d === "number" ? Number(v) : v];
+    }));
+    setBusy(true);
+    const r = await act(() => api(LAB, { method: "POST", body: { symbol: sym, strategy: strat, params, resolution: tf || undefined,
+      risk_pct: Number(risk), equity: Number(equity), bracket_owns_exit: liveExits } }),
+      { ok: `${strategyLabel(strat)} is now paper trading ${sym}`, fail: "Couldn't start the paper test", refresh: false });
+    setBusy(false);
+    if (r?.test) onCreated(r.test.id);
+  };
+
+  return html`<${Card} title="New paper test" icon="plus"><div class="stack">
+    <${Field} label="Strategy" hint=${meta?.description}><${Select} value=${strat} onChange=${setStrategy} options=${catalog.map((c) => ({ value: c.name, label: strategyLabel(c.name) }))} /></${Field}>
+    <div class="grid g2 keep-sm">
+      <${Field} label="Market"><${Select} value=${sym} onChange=${setSymbol} options=${symbols.map((x) => ({ value: x, label: x }))} /></${Field}>
+      <${Field} label="Timeframe"><${Select} value=${tf || meta?.resolution || "15m"} onChange=${setTf} options=${resolutions} /></${Field}>
+      <${Field} label="Paper balance"><${NumberInput} size="sm" value=${equity} step="1000" suffix="$" onInput=${setEquity} /></${Field}>
+      ${meta?.full_balance ? html`<${Field} label="Trade size"><div class="muted" style="font-size:13px;line-height:34px">Full balance, 1×</div></${Field}>`
+        : html`<${Field} label="Risk per trade"><${NumberInput} size="sm" value=${risk} step="0.25" suffix="%" onInput=${setRisk} /></${Field}>`}
+    </div>
+    ${meta && Object.keys(meta.params || {}).length > 0 && html`<details><summary class="label" style="cursor:pointer;margin-bottom:10px">Strategy parameters</summary><${ParamFields} defaults=${meta.params} vals=${vals} setVals=${setVals} /></details>`}
+    ${!meta?.full_balance && html`<div class="row"><div class="grow"><b style="font-size:13px">Exit like the demo account</b><div class="faint" style="font-size:12px">Stop-loss and take-profit close trades. Turn off to also follow the strategy's own exit signals.</div></div><${Toggle} checked=${liveExits} onChange=${setLiveExits} /></div>`}
+    <${Button} variant="primary" size="lg" block icon="play" loading=${busy} disabled=${!sym || !meta || busy || full} onClick=${create}>${full ? "Test limit reached" : "Start paper trading"}</${Button}>
+  </div></${Card}>`;
+}
+
+function Detail({ test, reload, onDeleted }) {
+  const [full, setFull] = useState(null);
+  useEffect(() => {
+    let on = true;
+    api(`${LAB}/${test.id}`).then((r) => on && setFull(r)).catch(() => {});
+    return () => { on = false; };
+  }, [test.id, test.trades]);
+  const history = full?.id === test.id ? full.history : [];
+  const name = `${strategyLabel(test.strategy)} on ${test.symbol}`;
+  const p = test.position;
+  const run = (action, ok) => act(() => api(`${LAB}/${test.id}/${action}`, { method: "POST" }), { ok, refresh: false }).then(reload);
+  const close = async () => {
+    if (await confirmDialog({ title: `Close this paper ${test.symbol} trade?`, confirm: "Close paper trade", body: "Only the simulated trade closes. Your demo account is not touched." })) run("close", "Paper trade closed");
+  };
+  const remove = async () => {
+    if (!(await confirmDialog({ title: `Delete ${name}?`, tone: "danger", confirm: "Delete test", body: `Its ${test.trades} paper trade${test.trades === 1 ? "" : "s"} and balance are deleted for good. Your demo account is not touched.` }))) return;
+    if (await act(() => api(`${LAB}/${test.id}`, { method: "DELETE" }), { ok: "Paper test deleted", refresh: false })) onDeleted();
+  };
+
+  return html`<div class="stack">
+    <div class="card pad row wrap" style="gap:14px">
+      <${CoinIcon} symbol=${test.symbol} size="lg" />
+      <div class="grow"><div style="font-size:16px;font-weight:700">${name}</div>
+        <div class="faint" style="font-size:12.5px">${test.resolution} candles · ${test.full_balance ? "full balance, no leverage" : test.risk_pct + "% risk"} · started ${timeAgo(test.created_at * 1000)}</div></div>
+      ${p && html`<${Button} size="sm" variant="danger" onClick=${close}>Close trade</${Button}>`}
+      <${Button} size="sm" icon=${test.paused ? "play" : "pause"} onClick=${() => run(test.paused ? "resume" : "pause", test.paused ? "Test resumed" : "Test paused; an open paper trade is still managed")}>${test.paused ? "Resume" : "Pause"}</${Button}>
+      <${Button} size="sm" variant="ghost" icon="trash" onClick=${remove}>Delete</${Button}>
+    </div>
+    ${test.error && html`<${Callout} tone="warn" icon="alert" title="Market data problem">${test.error}</${Callout}>`}
+    <div class="grid g4">
+      <${Stat} label="Return" value=${html`<span class=${tone(test.return_pct)}>${fmtPct(test.return_pct)}</span>`} sub="Includes the open trade" />
+      <${Stat} label="Balance" value=${fmtUsd(test.balance, { d: 0 })} sub=${`Started with ${fmtUsd(test.equity, { d: 0 })}`} />
+      <${Stat} label="Win rate" value=${isNum(test.win_rate) ? test.win_rate + "%" : "—"} sub=${`${test.wins}W / ${test.trades - test.wins}L`} />
+      <${Stat} label="Profit factor" value=${test.profit_factor ?? (test.wins ? "∞" : "—")} sub=${`Max drawdown ${fmtPct(-test.max_drawdown_pct)}`} />
+    </div>
+    <${Card} title=${p ? "Open paper trade" : "Waiting for a setup"} sub=${p ? (test.full_balance ? test.status : "") : test.paused ? "Paused: no new trades" : test.status || "Starting…"}>
+      ${p && html`<div class="row wrap" style="gap:24px"><${SideChip} side=${p.side} size=${p.size} />
+        <div><div class="label">Entry</div><b class="num">${fmtPrice(p.entry)}</b></div>
+        <div><div class="label">Now</div><b class="num">${fmtPrice(test.price)}</b></div>
+        <div><div class="label">Stop</div><b class="num down">${p.sl ? fmtPrice(p.sl) : "None"}</b></div>
+        <div><div class="label">Target</div><b class="num">${p.tp ? fmtPrice(p.tp) : test.full_balance ? "Sells on signal" : "Trailing stop"}</b></div>
+        <div><div class="label">P&L</div><${Pnl} value=${test.unrealized} /></div></div>`}
+    </${Card}>
+    ${history.length > 1 && html`<${Card} title="Closed P&L" sub=${`After ${test.fee_bps / 100}% fee and ${test.slippage_bps / 100}% slippage per fill`}><${AreaChart} data=${cumulativePnl(history)} height=${220} tone=${test.balance >= test.equity ? "up" : "down"} /></${Card}>`}
+    <${Card} title="Paper trades" sub="Kept apart from your demo journal" flush>
+      ${history.length ? html`<div class="table-wrap" style="max-height:420px"><table class="t compact"><thead><tr><th>Closed</th><th>Side</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">P&L</th><th class="r">R</th><th class="r">Held</th><th>Reason</th></tr></thead>
+        <tbody>${[...history].reverse().map((t) => html`<tr><td class="muted">${fmtTime(t.exit_ts)}</td><td><${SideChip} side=${t.side} /></td><td class="r num">${fmtPrice(t.entry)}</td><td class="r num">${fmtPrice(t.exit)}</td>
+          <td class="r"><${Pnl} value=${t.pnl} /></td><td class=${cx("r num", tone(t.r))}>${isNum(t.r) ? t.r : "—"}</td><td class="r muted">${fmtDur(t.duration_s)}</td><td><${Badge} tone=${t.reason === "TP" ? "up" : t.reason === "SL" ? "down" : ""}>${t.reason}</${Badge}></td></tr>`)}</tbody></table></div>`
+      : html`<${Empty} icon="book" title="No closed paper trades yet" body="They appear here as the strategy trades." />`}
+    </${Card}>
+  </div>`;
+}
+
+export default function Paper() {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState("");
+  const [picked, setPicked] = useState("");
+  const load = () => api(LAB).then((r) => { setData(r); setFailed(""); }).catch((e) => setFailed(e.message));
+  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  const tests = [...(data?.tests || [])].sort((a, b) => b.return_pct - a.return_pct);
+  const current = tests.find((t) => t.id === picked) || tests[0];
+
+  return html`<div class="stack">
+    <div class="page-head"><div><h2>Paper Lab</h2><p>Try other strategies with pretend money while the main bot keeps trading. Each test has its own balance, uses real Delta prices, and never places an order.</p></div></div>
+    ${failed && html`<${Callout} tone="warn" icon="alert" title="Couldn't load paper tests">${failed}</${Callout}>`}
+    <div class="grid g-lab">
+      <${NewTest} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
+      <div class="stack" style="min-width:0">
+        <${Card} title="Running tests" sub=${tests.length ? "Best return first. Pick one to see its trades" : ""} flush>
+          ${tests.length ? html`<div class="table-wrap"><table class="t"><thead><tr><th>Test</th><th>Trade now</th><th class="r">Return</th><th class="r hide-sm">Trades</th><th class="r hide-sm">Win rate</th><th class="r hide-sm">Drawdown</th></tr></thead>
+            <tbody>${tests.map((t) => html`<tr key=${t.id} class="clickable" tabindex="0" aria-selected=${t.id === current.id} style=${t.id === current.id ? "background:var(--surface-2)" : ""} onClick=${() => setPicked(t.id)} onKeyDown=${(e) => e.key === "Enter" && setPicked(t.id)}>
+              <td><div class="row" style="gap:10px"><${CoinIcon} symbol=${t.symbol} size="sm" /><div><b>${strategyLabel(t.strategy)}</b><div class="faint" style="font-size:12px">${t.symbol} · ${t.resolution}</div></div></div></td>
+              <td>${t.position ? html`<${SideChip} side=${t.position.side} />` : html`<${Badge} tone=${t.error ? "warn" : ""}>${t.error ? "Data issue" : t.paused ? "Paused" : "Watching"}</${Badge}>`}</td>
+              <td class=${cx("r num", tone(t.return_pct))}><b>${fmtPct(t.return_pct)}</b></td><td class="r num hide-sm">${t.trades}</td><td class="r num hide-sm">${isNum(t.win_rate) ? t.win_rate + "%" : "—"}</td><td class="r num hide-sm">${fmtPct(-t.max_drawdown_pct)}</td></tr>`)}</tbody></table></div>`
+          : html`<${Empty} icon="bot" title=${data ? "No paper tests yet" : "Loading…"} body="Pick a strategy and a coin, then start. You can run several at once, even on the same coin." />`}
+        </${Card}>
+        ${current && html`<${Detail} key=${current.id} test=${current} reload=${load} onDeleted=${() => { setPicked(""); load(); }} />`}
+        <div class="faint" style="font-size:12px">Fees and slippage are charged on every fill. Funding and liquidation are not simulated. The demo account trades on Delta's testnet, where prices can differ from the real market used here.</div>
+      </div>
+    </div>
+  </div>`;
+}

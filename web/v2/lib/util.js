@@ -230,7 +230,7 @@ const STRATEGY_LABELS = {
   darkknight_sol: "DarkKnight SOL", time_series_momentum: "Time-Series Momentum", ema_crossover: "EMA Crossover",
   mastermind: "Mastermind", paused: "Paused", supertrend: "Supertrend", bb_squeeze_breakout: "BB Squeeze Breakout",
   mean_reversion_scalp: "Mean Reversion Scalp", ny_4h_orb: "NY 4H Opening Range", range_fakeout_reversal: "Range Fakeout Reversal",
-  rsi2_connors: "RSI-2 Connors", btc_trend_pullback: "Trend Pullback", trend_combo_4h: "Trend Combo 4H", combo: "Combo", manual: "Manual",
+  rsi2_connors: "RSI-2 Connors", btc_trend_pullback: "Trend Pullback", trend_combo_4h: "Trend Combo 4H", sma50_trend: "SMA-50 Daily Trend", combo: "Combo", manual: "Manual",
 };
 export function strategyLabel(name) {
   if (!name) return "—";
@@ -251,6 +251,7 @@ const PARAM_INFO = {
   rr: ["Reward : risk", "R", ""],
   risk_reward: ["Reward : risk", "R", ""],
   tp_r: ["Take-profit", "R", ""],
+  sma_length: ["Average length", "days", "Number of daily closes in the moving average."],
 };
 export function paramInfo(key) {
   const known = PARAM_INFO[key];

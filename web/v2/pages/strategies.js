@@ -59,7 +59,7 @@ function SlotCard({ slot, s, stats, catalog }) {
 
 function AddMarket({ close }) {
   const st = useStore();
-  const catalog = (st.catalog || []).filter((c) => c.name !== "combo");
+  const catalog = (st.catalog || []).filter((c) => c.name !== "combo" && !c.full_balance);
   const [products, setProducts] = useState(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");

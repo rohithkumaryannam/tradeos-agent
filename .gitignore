@@ -12,6 +12,7 @@ venv/
 logs/
 *.log
 data/runtime_state.json
+data/paper_lab.*
 
 # Local Claude settings
 .claude/settings.local.json

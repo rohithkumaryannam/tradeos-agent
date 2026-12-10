@@ -19,6 +19,7 @@ export const ROUTES = [
   { path: "/strategies", page: "strategies", title: "Strategies", icon: "nodes", group: "Control", key: "s" },
   { path: "/risk", page: "risk", title: "Risk", icon: "shield", group: "Control", key: "r" },
   { path: "/backtest", page: "backtest", title: "Backtest Lab", icon: "flask", group: "Control", key: "b" },
+  { path: "/paper", page: "paper", title: "Paper Lab", icon: "bot", group: "Control", key: "l" },
   { path: "/journal", page: "journal", title: "Journal", icon: "book", group: "Insights", key: "j" },
   { path: "/analytics", page: "analytics", title: "Analytics", icon: "pie", group: "Insights", key: "a" },
   { path: "/ai", page: "jarvis", title: "Jarvis", icon: "sparkles", group: "Insights", key: "i" },

@@ -35,7 +35,7 @@ import yaml
 
 from core.settings import Settings
 from core.agent import Agent, _RES_SECONDS, strategy_meta
-from core import ai, alerts, audit, backtest_lab, state
+from core import ai, alerts, audit, backtest_lab, paper_lab, state
 from core import db
 
 logging.basicConfig(level=logging.INFO,
@@ -108,13 +108,19 @@ def _preload_overrides(s: Settings):
 
 _preload_overrides(settings)
 agent = Agent(settings)
+lab = paper_lab.PaperLab()
 
 @asynccontextmanager
 async def lifespan(app):
     _resume_from_state()
     try:
+        lab.start()
+    except Exception:  # paper tests must never stop the live bot from booting
+        log.exception("paper lab did not start")
+    try:
         yield
     finally:
+        lab.stop()
         with runner._control:  # so a heartbeat cannot re-take what we release
             runner._stop.set()
             if os.getenv("MONGODB_URI", "").strip():
@@ -779,7 +785,7 @@ def strategy_research():
 
 @app.get("/api/strategies")
 def strategy_catalog():
-    from strategies.loader import available_strategies
+    from strategies.loader import available_strategies, load_strategy
     out = []
     for name in available_strategies():
         try:
@@ -791,6 +797,7 @@ def strategy_catalog():
                     "resolutions": meta["resolutions"] or None,
                     "resolution": meta["resolution"],
                     "required_candles": meta["required_candles"],
+                    "full_balance": bool(getattr(load_strategy(name, {}), "full_balance", False)),
                     "description": meta["description"]})
     return {"strategies": out}
 
@@ -1054,6 +1061,54 @@ def cancel_backtest(job_id: str):
     return {"cancelled": backtest_lab.cancel(job_id)}
 
 
+# ── paper lab: other strategies on paper accounts, beside the live bot ──
+@app.get("/api/paper-lab")
+def paper_tests():
+    return {"tests": lab.list(), "max": paper_lab.MAX_TESTS}
+
+
+@app.post("/api/paper-lab")
+async def create_paper_test(request: Request):
+    try:
+        body = await request.json()
+        params = backtest_lab.validate(body, risk=agent.risk_settings(),
+                                       default_risk_pct=agent.s.risk.risk_per_trade_pct)
+        test = await run_in_threadpool(lab.create, params)
+        _audit("paper_lab.create", test["id"], after=test)
+        return {"test": test}
+    except (ValueError, TypeError, RuntimeError) as e:
+        return _bad(e)
+
+
+@app.get("/api/paper-lab/{test_id}")
+def paper_test(test_id: str):
+    try:
+        return lab.detail(test_id)
+    except KeyError:
+        return _bad(ValueError("unknown paper test"), 404)
+
+
+@app.post("/api/paper-lab/{test_id}/{action}")
+def paper_test_action(test_id: str, action: str):
+    try:
+        test = lab.action(test_id, action)
+        _audit(f"paper_lab.{action}", test_id)
+        return {"test": test}
+    except KeyError:
+        return _bad(ValueError("unknown paper test"), 404)
+    except ValueError as e:
+        return _bad(e)
+
+
+@app.delete("/api/paper-lab/{test_id}")
+def delete_paper_test(test_id: str):
+    try:
+        _audit("paper_lab.delete", test_id, before=lab.delete(test_id))
+        return {"deleted": True}
+    except KeyError:
+        return _bad(ValueError("unknown paper test"), 404)
+
+
 # ── WebSocket push ──
 @app.websocket("/ws")
 async def ws(socket: WebSocket):
@@ -1078,7 +1133,7 @@ async def ws(socket: WebSocket):
 UI_ROUTES = (
     "/", "/dashboard", "/overview", "/trade", "/trade/{symbol}", "/markets",
     "/positions", "/orders", "/strategies", "/risk", "/journal", "/trades",
-    "/analytics", "/backtest", "/ai", "/jarvis", "/activity", "/feed", "/system",
+    "/analytics", "/backtest", "/paper", "/ai", "/jarvis", "/activity", "/feed", "/system",
     "/health", "/settings", "/bots",
 )
 
