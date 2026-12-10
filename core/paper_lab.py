@@ -39,7 +39,7 @@ log = logging.getLogger("tradeos.paper_lab")
 
 PATH = Path(__file__).resolve().parent.parent / "data" / "paper_lab.json"
 POLL_SECONDS = 5  # Delta public API allows far more; one call per coin and timeframe in use, shared by its tests
-MAX_TESTS = 30
+MAX_TESTS = 50  # 43 measured at ~4 s per 5 s cycle; the loop just runs back to back past that
 CONFIG_KEYS = ("symbol", "strategy", "params", "resolution", "risk_pct", "equity",
                "fee_bps", "slippage_bps", "bracket_owns_exit", "full_balance", "risk")
 
@@ -179,8 +179,10 @@ class PaperTest(Agent):
                       if pos and price else 0.0)
         balance = peak = start
         drawdown = 0.0
+        curve = []
         for trade in trades:
             balance += trade["pnl"]
+            curve.append([trade["exit_ts"], round(balance / start * 100 - 100, 3)])
             peak = max(peak, balance)
             drawdown = max(drawdown, (peak - balance) / peak * 100)
         wins = [t["pnl"] for t in trades if t["win"]]
@@ -196,7 +198,7 @@ class PaperTest(Agent):
             "win_rate": round(len(wins) / len(trades) * 100, 1) if trades else None,
             "profit_factor": round(sum(wins) / losses, 2) if losses else None,
             "price": price, "error": m.last_error, "status": m.last_outcome.detail,
-            "last_cycle": self.last_cycle_at,
+            "last_cycle": self.last_cycle_at, "curve": curve[-500:],
             "position": None if not pos else {
                 "side": pos.side, "entry": pos.entry, "size": pos.size,
                 "sl": None if self.config["full_balance"] else pos.stop_loss, "tp": pos.take_profit,

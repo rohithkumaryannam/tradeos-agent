@@ -1,8 +1,8 @@
 import { html, useState, useEffect } from "../lib/preact.js";
 import { Button, Card, Stat, Badge, Select, Field, NumberInput, Toggle, Empty, Callout, SideChip, Pnl, CoinIcon, confirmDialog, cx } from "../lib/ui.js";
-import { useStore, act, slotFor } from "../lib/store.js";
+import { useStore, act, slotFor, store, refreshTrades } from "../lib/store.js";
 import { api, fmtUsd, fmtPct, fmtPrice, fmtDur, fmtTime, isNum, tone, strategyLabel, timeAgo } from "../lib/util.js";
-import { AreaChart } from "../lib/charts.js";
+import { AreaChart, CompareChart } from "../lib/charts.js";
 import { cumulativePnl, applyToDemo } from "../lib/widgets.js";
 import { ParamFields } from "./backtest.js";
 
@@ -108,6 +108,31 @@ function Detail({ test, reload, onDeleted }) {
   </div>`;
 }
 
+/** Closed-trade return of every test since it started, with the demo bot over
+ *  the same stretch. Closed trades only, so an open trade doesn't wiggle it. */
+function Compare({ tests, focus }) {
+  const st = useStore();
+  useEffect(() => { if (!store.trades) refreshTrades(); }, []);
+  if (!tests.length) return null;
+  const now = Date.now() / 1000;
+  const toPts = (start, curve) => {
+    const pts = [{ time: start, value: 0 }, ...curve.map(([ts, v]) => ({ time: Date.parse(ts) / 1000, value: v }))];
+    return [...pts, { time: now, value: pts[pts.length - 1].value }];
+  };
+  const lines = tests.map((t) => ({ id: t.id, label: `${strategyLabel(t.strategy)} · ${t.symbol}`, role: t.id === focus?.id ? "focus" : "context", data: toPts(t.created_at, t.curve || []) }));
+  const t0 = Math.min(...tests.map((t) => t.created_at));
+  const demo = (st.trades || []).filter((t) => t.exit_ts && Date.parse(t.exit_ts) / 1000 >= t0).sort((a, b) => Date.parse(a.exit_ts) - Date.parse(b.exit_ts));
+  const equity = st.snap?.equity;
+  if (isNum(equity)) {
+    const base = equity - demo.reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
+    let run = 0;
+    lines.push({ id: "demo", label: "Demo bot", role: "demo", data: toPts(t0, base > 0 ? demo.map((t) => { run += Number(t.pnl) || 0; return [t.exit_ts, Math.round(run / base * 1e5) / 1e3]; }) : []) });
+  }
+  return html`<${Card} title="Return over time" sub="Closed trades only, from the day each test started. Pick a test in the table to highlight it.">
+    <${CompareChart} lines=${lines} height=${300} />
+  </${Card}>`;
+}
+
 export default function Paper() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState("");
@@ -123,6 +148,7 @@ export default function Paper() {
     <div class="grid g-lab">
       <${NewTest} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
       <div class="stack" style="min-width:0">
+        <${Compare} tests=${tests} focus=${current} />
         <${Card} title="Running tests" sub=${tests.length ? "Best return first. Pick one to see its trades" : ""} flush>
           ${tests.length ? html`<div class="table-wrap"><table class="t"><thead><tr><th>Test</th><th>Trade now</th><th class="r">Return</th><th class="r hide-sm">Trades</th><th class="r hide-sm">Win rate</th><th class="r hide-sm">Drawdown</th></tr></thead>
             <tbody>${tests.map((t) => html`<tr key=${t.id} class="clickable" tabindex="0" aria-selected=${t.id === current.id} style=${t.id === current.id ? "background:var(--surface-2)" : ""} onClick=${() => setPicked(t.id)} onKeyDown=${(e) => e.key === "Enter" && setPicked(t.id)}>

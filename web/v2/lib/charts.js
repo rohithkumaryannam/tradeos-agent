@@ -2,7 +2,7 @@
 // index.html). Times are shifted to the viewer's local zone unless the UTC
 // preference is on, because the library renders timestamps as UTC.
 import { html, useEffect, useRef, useState } from "./preact.js";
-import { api, cssVar as rawVar, prefs, fmtPrice, fmtUsd, parseTs } from "./util.js";
+import { api, cssVar as rawVar, prefs, fmtPrice, fmtUsd, fmtPct, fmtTime, parseTs } from "./util.js";
 
 // lightweight-charts only parses hex/rgb(a); normalise any CSS colour
 // (our theme uses hsl() for the accent) through a canvas context.
@@ -303,6 +303,67 @@ function AreaChartInner({ data, height = 240, baseline = false, tone, valueForma
 
   return html`<div class="chart-box" style=${{ height: height + "px" }}>
     <div ref=${box} style="position:absolute;inset:0"></div>
+  </div>`;
+}
+
+/** Many step lines on one % axis: grey context lines, one highlighted line and
+ *  a dashed reference line. lines: [{id, label, role: "context"|"focus"|"demo",
+ *  data: [{time: unix-seconds, value}]}]. The legend doubles as the hover readout. */
+export function CompareChart({ lines, height = 300 }) {
+  const box = useRef(null), chart = useRef(null), series = useRef(new Map()), order = useRef("");
+  const theme = useThemeVersion();
+  const [ready, setReady] = useState(false);
+  const [at, setAt] = useState(null);
+
+  useEffect(() => {
+    let disposed = false;
+    waitForCharts().then((ok) => {
+      if (disposed || !ok || !box.current) return;
+      chart.current = lw().createChart(box.current, { ...baseOptions(),
+        rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.18, bottom: 0.06 } },
+        timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+        localization: { priceFormatter: (v) => fmtPct(v, 1) }, handleScroll: false, handleScale: false });
+      chart.current.subscribeCrosshairMove((p) => setAt(p.time ? p.time - tzShift() : null));
+      setReady(true);
+    });
+    return () => { disposed = true; try { chart.current?.remove(); } catch { /* ignore */ } chart.current = null; series.current.clear(); };
+  }, []);
+
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    const shift = tzShift(), grey = hexA(cssVar("--text-3"), 0.4);
+    const style = { context: { color: grey, lineWidth: 1 }, focus: { color: cssVar("--series-focus"), lineWidth: 3 },
+      demo: { color: cssVar("--series-demo"), lineWidth: 2, lineStyle: 2 } };
+    // lines draw in the order they were added: rebuild when the highlight moves
+    const sig = lines.filter((l) => l.role !== "context").map((l) => l.id).join();
+    if (sig !== order.current) { for (const s of series.current.values()) c.removeSeries(s); series.current.clear(); order.current = sig; }
+    const live = new Set();
+    // context first so the highlighted and reference lines draw on top
+    for (const l of [...lines].sort((a, b) => (a.role === "context" ? 0 : 1) - (b.role === "context" ? 0 : 1))) {
+      const key = l.id + ":" + l.role;
+      live.add(key);
+      let s = series.current.get(key);
+      if (!s) { s = c.addLineSeries({ lineType: 1, priceLineVisible: false, lastValueVisible: l.role !== "context", crosshairMarkerVisible: l.role !== "context" }); series.current.set(key, s); }
+      s.applyOptions(style[l.role]);
+      const seen = new Map();
+      for (const d of l.data) if (Number.isFinite(d.time) && Number.isFinite(d.value)) seen.set(Math.floor(d.time) + shift, d.value);
+      s.setData([...seen].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })));
+    }
+    for (const [key, s] of series.current) if (!live.has(key)) { c.removeSeries(s); series.current.delete(key); }
+    c.timeScale().fitContent();
+  }, [ready, theme, lines]);
+
+  const valueAt = (l) => { let v = null; for (const d of l.data) if (at === null || d.time <= at) v = d.value; return v; };
+  const key = lines.filter((l) => l.role !== "context");
+  const others = lines.length - key.length;
+  return html`<div class="stack-sm">
+    <div class="row wrap" style="gap:14px;font-size:12.5px">
+      ${key.map((l) => html`<span class="row" style="gap:6px"><svg width="22" height="6" aria-hidden="true"><line x1="0" y1="3" x2="22" y2="3" stroke=${`var(${l.role === "demo" ? "--series-demo" : "--series-focus"})`} stroke-width=${l.role === "demo" ? 2 : 3} stroke-dasharray=${l.role === "demo" ? "4 3" : ""} /></svg>${l.label} <b class="num">${fmtPct(valueAt(l))}</b></span>`)}
+      ${others > 0 && html`<span class="row faint" style="gap:6px"><svg width="22" height="6" aria-hidden="true"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--text-3)" stroke-opacity=".5" /></svg>${others} other test${others > 1 ? "s" : ""}</span>`}
+      <span class="faint" style="margin-left:auto">${at === null ? "now" : fmtTime(at * 1000)}</span>
+    </div>
+    <div class="chart-box" style=${{ height: height + "px" }}><div ref=${box} style="position:absolute;inset:0"></div></div>
   </div>`;
 }
 

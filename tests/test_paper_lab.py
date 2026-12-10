@@ -94,7 +94,10 @@ def test_never_touches_the_live_database(make, monkeypatch):
     test_id = lab.create(params)["id"]
     lab.cycle()
     assert lab.list()[0]["position"]
-    assert lab.action(test_id, "close")["trades"] == 1
+    closed = lab.action(test_id, "close")
+    assert closed["trades"] == 1
+    # one curve point per closed trade, matching the balance
+    assert [round(v, 2) for _, v in closed["curve"]] == [round(closed["balance"] / closed["equity"] * 100 - 100, 2)]
     restart(lab).cycle()
 
 
