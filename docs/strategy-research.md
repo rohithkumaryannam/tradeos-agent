@@ -1,3 +1,76 @@
+# Strategy research — 2026-12-10
+
+Goal: find strategies worth paper testing next to Trend Combo 4H. Result: one
+new strategy (`donchian_trend`) and one existing strategy on a slower timeframe
+(`time_series_momentum` on 1d) passed, alongside Trend Combo itself. Passing
+here earns a paper test, not real money.
+
+## Method
+
+- Data: all Delta India history, no gaps: BTCUSD from 2023-12-29, ETHUSD from
+  2024-02-06, SOLUSD from 2024-04-08, in 1h, 4h and 1d candles.
+- Engine: the Backtest Lab's `simulate()` with the production risk limits
+  (`config.yaml`), $10,000, 1% risk per trade, 5 bps fee + 2 bps slippage per
+  side, closed-candle signals, next-open fills, exits by the exchange bracket.
+- Each strategy ran on each coin over the full window, then its first and
+  second halves separately. Default settings only.
+- Pass rule, fixed before any result: full-window return above zero on at least
+  2 of 3 coins, average return above zero in both halves, combined profit
+  factor of at least 1.2, at least 30 trades, worst drawdown no more than 30%.
+  Strategies that passed were re-run with doubled costs (10 + 5 bps per side).
+- Sources for the candidates: Zarattini, Pagani and Barbon,
+  [Catching Crypto Trends](https://ideas.repec.org/p/chf/rpseri/rp2580.html)
+  (2025, daily Donchian trend models); Grayscale,
+  [The Trend is Your Friend](https://research.grayscale.com/reports/the-trend-is-your-friend-managing-bitcoins-volatility-with-momentum-signals)
+  (2023, 20/100-day moving-average cross); Larry Williams' volatility breakout
+  (community write-ups only; no peer-reviewed crypto evidence found).
+
+## Results
+
+Averages across BTC, ETH and SOL. Full windows run from Feb–Apr 2024 to
+2026-12-10 (daily Time-Series Momentum needs 300 candles of warm-up, so its
+window starts 2024-10-24).
+
+| Strategy | Candles | Return | 1st half | 2nd half | Profit factor | Trades | Worst DD | Doubled costs | Verdict |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Trend Combo 4H (demo bot) | 4h | +36.0% | +11.3% | +22.8% | 1.96 | 356 | 8.3% | +31.3% | pass |
+| Donchian Trend, 20 days, long only | 1d | +5.4% | +4.4% | +1.1% | 1.53 | 71 | 8.4% | +4.8% | pass, weak |
+| Donchian Trend, 20 days, long + short | 1d | +14.2% | +0.8% | +13.4% | 1.64 | 147 | 7.7% | +12.8% | pass |
+| Time-Series Momentum (existing) | 1d | +9.0% | +2.1% | +6.9% | 2.06 | 84 | 4.4% | +8.5% | pass |
+| Ichimoku Trend 9/26/52 | 4h | +21.9% | +20.2% | +2.8% | 1.28 | 316 | 19.9% | 2nd half −2.9% | fail |
+| Ichimoku Trend 9/26/52 | 1d | −1.4% | 0.0% | −1.3% | 0.86 | 46 | 7.2% | | fail |
+| Volatility Breakout, k 0.5, 5-day filter | 1h | −5.3% | +3.0% | −7.1% | 0.96 | 971 | 20.8% | | fail |
+
+Also failed: Volatility Breakout long only (−3.0%) and without the filter
+(−14.9%); a 20/100-day moving-average cross held like spot (−6.6%, SOL −42.7%);
+and these existing strategies on 4h or 1d candles: Donchian Breakout, 4h
+Time-Series Momentum, Supertrend, BB Squeeze Breakout, RSI-2 and DarkKnight.
+
+Donchian Trend's other lookbacks, run to check the idea holds rather than to
+pick a default: 10 days +18.3% (pass), 30 days +4.9% (pass), 60 days +1.2%
+(fail, 25 trades); 30 days with shorts +14.8% (pass).
+
+## Limits
+
+- 24 setups were tested, so some passes can be luck. Everything that passed is
+  slow trend following, which matches the published evidence; the hourly
+  breakout and most 4h strategies failed once costs were paid.
+- Trend following lives on a few big moves. Without its 3 best trades, Donchian
+  Trend lost money on most coins; Trend Combo stayed profitable on BTC and ETH.
+- Donchian Trend with shorts made nearly all of its gain in the 2026 fall (first
+  half +0.8%). The paper is long only, so the default stays long only.
+- About three years of data with one big rise and one big fall. Funding,
+  liquidation and liquidity are not modelled.
+
+## What changed
+
+- New strategy `donchian_trend` (1d; `lookback` 20, `shorts` off).
+- Paper Lab allows 60 tests (was 50), for Donchian Trend (long only, and long
+  + short) and daily Time-Series Momentum on BTC, ETH and SOL.
+- Volatility Breakout and Ichimoku were not added.
+
+---
+
 # Strategy research and implementation — 2026-10-16
 
 Two candidates were selected for transparent rules, published evidence for their

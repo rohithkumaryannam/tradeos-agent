@@ -39,7 +39,7 @@ log = logging.getLogger("tradeos.paper_lab")
 
 PATH = Path(__file__).resolve().parent.parent / "data" / "paper_lab.json"
 POLL_SECONDS = 5  # Delta public API allows far more; one call per coin and timeframe in use, shared by its tests
-MAX_TESTS = 50  # 43 measured at ~4 s per 5 s cycle; the loop just runs back to back past that
+MAX_TESTS = 60  # 43 measured at ~4 s per 5 s cycle, mostly waiting on Delta; past that the loop runs back to back
 CONFIG_KEYS = ("symbol", "strategy", "params", "resolution", "risk_pct", "equity",
                "fee_bps", "slippage_bps", "bracket_owns_exit", "full_balance", "risk")
 

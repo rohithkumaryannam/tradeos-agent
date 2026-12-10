@@ -230,7 +230,7 @@ const STRATEGY_LABELS = {
   darkknight_sol: "DarkKnight SOL", time_series_momentum: "Time-Series Momentum", ema_crossover: "EMA Crossover",
   mastermind: "Mastermind", paused: "Paused", supertrend: "Supertrend", bb_squeeze_breakout: "BB Squeeze Breakout",
   mean_reversion_scalp: "Mean Reversion Scalp", ny_4h_orb: "NY 4H Opening Range", range_fakeout_reversal: "Range Fakeout Reversal",
-  rsi2_connors: "RSI-2 Connors", btc_trend_pullback: "Trend Pullback", trend_combo_4h: "Trend Combo 4H", sma50_trend: "SMA-50 Daily Trend", combo: "Combo", manual: "Manual",
+  rsi2_connors: "RSI-2 Connors", btc_trend_pullback: "Trend Pullback", trend_combo_4h: "Trend Combo 4H", sma50_trend: "SMA-50 Daily Trend", donchian_trend: "Donchian Trend 1D", combo: "Combo", manual: "Manual",
 };
 export function strategyLabel(name) {
   if (!name) return "—";
@@ -252,6 +252,8 @@ const PARAM_INFO = {
   risk_reward: ["Reward : risk", "R", ""],
   tp_r: ["Take-profit", "R", ""],
   sma_length: ["Average length", "days", "Number of daily closes in the moving average."],
+  lookback: ["Channel length", "days", "A daily close above every close in this many days enters; the stop trails the channel's middle."],
+  shorts: ["Short trades", "", "Also sell short when the daily close is the lowest in the channel."],
 };
 export function paramInfo(key) {
   const known = PARAM_INFO[key];
