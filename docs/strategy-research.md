@@ -1,3 +1,114 @@
+# Strategy research — 2026-12-15: BTC BMS and setups like it
+
+Goal: BTC BMS made +15% in its first five days on paper. Find out whether that
+is skill, and find more setups of its kind: a trend, a price level, a
+rejection candle there, a close stop, and winners left to run. Result: **the
++15% was luck, and two related setups are worth paper trading.**
+
+## BTC BMS itself
+
+- The paper result is genuine: replaying the same days gives the same 11 BTC
+  trades and +12.3%. Two trades of about 10 times their risk made all of it.
+- Over all Delta India history (BTC from December 2023, the others from
+  February-April 2024) the same rules lose on every coin. $10,000, 1% risk per
+  trade without compounding, 5 bps fee + 2 bps slippage per side. R is the
+  amount risked on a trade, PF the profit factor:
+
+| Coin | Trades | Win rate | PF | Average trade | PF before costs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BTC | 2,361 | 20% | 0.26 | -0.53R | 0.94 |
+| ETH | 2,141 | 23% | 0.38 | -0.43R | 1.09 |
+| SOL | 1,969 | 26% | 0.42 | -0.36R | 0.97 |
+| XRP | 1,884 | 26% | 0.45 | -0.35R | 1.09 |
+| DOGE | 2,023 | 27% | 0.34 | -0.51R | 0.93 |
+| ADA | 1,765 | 27% | 0.39 | -0.53R | 0.94 |
+
+- Before costs the entries break even. Costs then sink it: half of the BTC
+  stops are closer than 0.39%, and a round trip costs 0.14%, so a typical
+  trade gives up more than a third of its risk before it starts.
+- In the replay no 5-day stretch on BTC reached +15%, out of 4,304 (one
+  starting every 6 hours).
+
+## The search
+
+- Rules: BMS, order block, fair value gap, liquidity sweep, break and retest,
+  supply and demand, pin bar, inside bar, engulfing at the EMA20, change of
+  character, and higher low. Long and short, default settings, no tuning.
+- Round 1: the 11 rules with 3 exits on 5m, 15m, 30m, 1h and 4h candles, six
+  coins pooled, data to the end of 2025 only. 165 setups.
+- Round 2 aimed at costs: the same rules, only with the 4-hour trend, only
+  with a stop more than 0.93% away (costs at most 15% of the risk), and either
+  a 4 x ATR trailing stop or a 10R target. 110 setups.
+- Pass rule, fixed before any result: at least 150 trades, profit factor 1.15,
+  4 of 6 coins profitable and a weekly t-statistic of 2.5. **None of the 275
+  passed.** After costs, the average round 1 trade lost 0.47R on 5m, 0.25R on
+  15m, 0.12R on 30m and 0.09R on 1h, and made 0.02R on 4h.
+- A looser shortlist, for paper trading only (200 trades, profit factor 1.3,
+  4 of 6 coins), left six. Each then got a single look at 2026, which had been
+  kept aside. To hold up it needed a profit factor of 1.10, 4 of 6 coins
+  profitable and a profit with doubled costs:
+
+| Setup | PF to 2025 | PF 2026 | Trades 2026 | Coins up | |
+| --- | ---: | ---: | ---: | ---: | --- |
+| BMS 30m, 4h trend, 4 x ATR trail | 1.35 | 1.77 | 197 | 4 of 6 | added: BMS Trend 30m |
+| Engulfing at EMA20 4h, swing trail | 1.30 | 1.84 | 216 | 5 of 6 | added: Engulfing Pullback 4H |
+| Engulfing at EMA20 5m, 4h trend, 10R | 1.36 | 1.48 | 106 | 5 of 6 | left out, see below |
+| BMS 1h, 4h trend, 4 x ATR trail | 1.53 | 0.88 | 90 | 2 of 6 | failed |
+| Change of character 4h, 4h trend, 4 x ATR trail | 1.48 | 1.07 | 145 | 3 of 6 | failed |
+| Order block 4h, 4h trend, 4 x ATR trail | 1.65 | 0.86 | 121 | 2 of 6 | failed |
+
+- The 5m engulfing setup was left out because DOGE alone made 63% of its 2026
+  profit, and a 5m strategy cannot load enough candles to work out the 4h trend.
+- Against 60 runs of random entries with the same direction, stop distance and
+  exit, BMS Trend beat all 60 and Engulfing Pullback beat 58.
+
+## Results of the two, through the app's own engine
+
+All history, compounding, 1% risk per trade:
+
+| Setup | Coin | Trades | Win rate | PF | Return | Worst DD | Return, double costs | 2026 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BMS Trend 30m | BTC | 72 | 38% | 1.47 | +16.0% | 10.2% | +8.9% | +26.1R |
+| BMS Trend 30m | ETH | 85 | 36% | 1.70 | +31.0% | 8.6% | +21.5% | +21.0R |
+| BMS Trend 30m | SOL | 82 | 30% | 1.72 | +30.7% | 10.3% | +22.5% | +14.2R |
+| BMS Trend 30m | XRP | 85 | 29% | 0.88 | -6.2% | 17.6% | -12.5% | -2.1R |
+| BMS Trend 30m | DOGE | 78 | 35% | 1.33 | +14.0% | 18.0% | +7.0% | +2.3R |
+| BMS Trend 30m | ADA | 115 | 41% | 1.76 | +44.9% | 9.9% | +33.7% | +9.2R |
+| Engulfing Pullback 4H | BTC | 100 | 30% | 1.43 | +24.2% | 17.3% | +13.2% | +21.6R |
+| Engulfing Pullback 4H | ETH | 104 | 26% | 1.49 | +27.8% | 23.9% | +17.5% | +42.7R |
+| Engulfing Pullback 4H | SOL | 88 | 33% | 1.93 | +49.3% | 11.4% | +41.3% | +30.7R |
+| Engulfing Pullback 4H | XRP | 90 | 28% | 1.76 | +40.8% | 23.0% | +32.0% | -4.7R |
+| Engulfing Pullback 4H | DOGE | 86 | 28% | 1.23 | +9.4% | 20.3% | +4.2% | +3.7R |
+| Engulfing Pullback 4H | ADA | 73 | 25% | 1.41 | +17.1% | 12.7% | +13.0% | +12.4R |
+
+All coins together: BMS Trend made +0.24R per trade over 517 trades (profit
+factor 1.48), Engulfing Pullback +0.33R over 541 (1.53).
+
+## Limits
+
+- **Selection.** Both come from 275 tries and a shortlist rule that was
+  loosened after nothing met the first one. Some of their result is luck.
+- **2026 was a falling market.** Shorts made 72% of BMS Trend's 2026 gain and
+  all of Engulfing Pullback's, whose longs lost 18.7R. Neither has been seen
+  in a long rise with out-of-sample data.
+- **Few big trades.** Without its 5 best trades BMS Trend keeps +56R of +124R,
+  and Engulfing Pullback +35R of +178R.
+- **Long losing runs.** Only 35% and 28% of trades win. The longest run of
+  losses on one coin was 17 and 14.
+- **Neighbours.** BMS Trend still makes money with a 2.5 to 6 x ATR trail and
+  a closest stop of 0 to 1.5%, but not on 15m candles, and not in 2026 on 1h.
+- They are slower than BTC BMS: about 3 trades per coin per month.
+- Funding, liquidation and liquidity are not modelled.
+
+## What changed
+
+- New strategies `bms_trend` (30m) and `engulfing_pullback` (4h), on the shared
+  base in `strategies/_rules.py`. A rule there can now place its own stop price.
+- When a strategy runs on a timeframe other than the demo bot's own, the bot
+  now loads as many candles as that strategy needs. BMS Trend needs 3,202.
+
+---
+
 # Strategy research — 2026-12-15: published rules, profit factor 3 screen
 
 Goal: find 50+ published strategies with a profit factor of at least 3 and

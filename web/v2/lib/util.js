@@ -234,6 +234,7 @@ const STRATEGY_LABELS = {
   turtle_breakout: "Turtle Breakout", ma_cross: "Moving Average Cross", abs_momentum: "Absolute Momentum", bollinger_breakout: "Bollinger Breakout",
   keltner_breakout: "Keltner Breakout", chandelier_breakout: "Chandelier Breakout", crash_rebound: "Crash Rebound", cci_trend: "CCI Trend",
   trix_trend: "TRIX Trend", heikin_ashi_trend: "Heikin-Ashi Trend", elder_impulse: "Elder Impulse", aroon_trend: "Aroon Trend", hull_trend: "Hull Trend",
+  bms_trend: "BMS Trend 30m", engulfing_pullback: "Engulfing Pullback 4H",
 };
 export function strategyLabel(name) {
   if (!name) return "—";
@@ -269,6 +270,7 @@ const PARAM_INFO = {
   min_move_pct: ["Minimum move", "%", ""],
   drop_pct: ["Drop", "%", "Buys after the price fell at least this much over the lookback."],
   hold: ["Hold", "candles", "Sells this many candles after the last crash signal."],
+  min_stop_pct: ["Closest stop", "%", "Skips a trade whose stop is nearer than this, because fees and slippage would eat too much of its risk."],
 };
 export function paramInfo(key) {
   const known = PARAM_INFO[key];

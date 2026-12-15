@@ -1603,14 +1603,15 @@ class Agent:
         raise ValueError(f"unknown action: {name}")
 
     # ── data ──
-    def fetch_candles(self, symbol: str, resolution: str | None = None) -> list[dict]:
+    def fetch_candles(self, symbol: str, resolution: str | None = None, need: int = 0) -> list[dict]:
         """resolution defaults to the agent's own shared timeframe; a
         multi-timeframe strategy (e.g. a combo sub on a different interval)
-        can pass its own to fetch independently of the agent's main feed."""
+        can pass its own to fetch independently of the agent's main feed,
+        and how many candles it needs if that is more than the lookback."""
         resolution = resolution or self.s.resolution
         sec = _RES_SECONDS.get(resolution, 300)
         end = int(self.clock())
-        start = end - sec * (self.s.lookback + 5)
+        start = end - sec * (max(self.s.lookback, need + 5) + 5)
         return self.client.get_candles(symbol, resolution, start, end)
 
     # ── one evaluation cycle, across every symbol ──

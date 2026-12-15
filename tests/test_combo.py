@@ -73,7 +73,7 @@ def test_two_timeframe_instances_tagged_separately_and_fetch_independently():
     base_candles = _timed_candles(_trend(1000.0, 0, 60), step=300)   # 5m, perfectly flat — no cross ever
     fifteen_m_full = _timed_candles(_trend(1000.0, +6, 60), step=900)   # 15m, clean cross
 
-    def fetch(symbol, resolution):
+    def fetch(symbol, resolution, need):
         fetch.calls.append((symbol, resolution))
         return fifteen_m_full[:fetch.i]
     fetch.calls = []

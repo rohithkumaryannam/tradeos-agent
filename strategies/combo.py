@@ -135,7 +135,7 @@ class Strategy(BaseStrategy):
                      if len(base_candles) >= 2 else None)
         if sec is None or sec == base_step:
             return base_candles
-        raw = self._fetch_candles(self._symbol, res)
+        raw = self._fetch_candles(self._symbol, res, getattr(strat, "required_candles", 0))
         if getattr(strat, "closed_candles_only", False):
             now = time.time()
             raw = [c for c in raw if float(c["time"]) + sec <= now]

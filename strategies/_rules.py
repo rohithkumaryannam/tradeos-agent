@@ -3,7 +3,8 @@
 Each strategy module subclasses RuleStrategy and supplies three things:
   - DEFAULTS: its parameters (the dashboard edits these)
   - compute(candles): its indicators, as lists aligned to the candles
-  - entry(candles, ind) -> ("long" | "short", reason) or None
+  - entry(candles, ind) -> ("long" | "short", reason) or None; a third item is
+    the stop price, for a rule that places its own (then drop stop_atr from COMMON)
   - exit(candles, ind, side) -> reason or None   (optional)
   - trail(candles, ind, position, i) -> stop price or None   (optional)
 
@@ -162,8 +163,6 @@ class RuleStrategy(BaseStrategy):
                 merged[key] = int(value) if isinstance(default, int) else float(value)
         super().__init__(**merged, **private)
         self.p = merged
-        if self.p["stop_atr"] <= 0:
-            raise ValueError("stop_atr must be positive")
         self.check()
         self.required_candles = int(self.warmup()) + 2
 
@@ -206,15 +205,15 @@ class RuleStrategy(BaseStrategy):
         found = self.entry(candles, ind)
         if not found:
             return Signal(Action.HOLD, "no setup on the last closed candle")
-        side, why = found
+        side, why, *level = found
         if side == "short" and not self.p["shorts"]:
             return Signal(Action.HOLD, f"{why} (short trades are off)")
-        distance = self.p["stop_atr"] * ind["atr"][-1]
         price, stamp = ind["c"][-1], float(candles[-1]["time"])
-        if not (math.isfinite(distance) and 0 < distance < price):
-            return Signal(Action.HOLD, "ATR stop is invalid")
-        seconds = stamp - float(candles[-2]["time"])
         direction = 1 if side == "long" else -1
+        distance = direction * (price - level[0]) if level else self.p["stop_atr"] * ind["atr"][-1]
+        if not (math.isfinite(distance) and 0 < distance < price):
+            return Signal(Action.HOLD, "the stop price is invalid")
+        seconds = stamp - float(candles[-2]["time"])
         return Signal(
             Action.ENTER_LONG if side == "long" else Action.ENTER_SHORT, why,
             stop_loss=price - direction * distance,
