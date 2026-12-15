@@ -1124,18 +1124,27 @@ async def create_paper_test(request: Request):
 # Declared before /api/paper-lab/{test_id}, which would otherwise match "presets".
 @app.get("/api/paper-lab/presets")
 def paper_presets():
-    return {"presets": lab.presets(), "max": paper_lab.MAX_TESTS, "tests": len(lab.tests)}
+    doc = paper_lab.presets_doc()
+    return {"presets": lab.presets(), "max": paper_lab.MAX_TESTS, "tests": len(lab.tests),
+            "tested": doc.get("tested"), "tiers": doc.get("tiers") or []}
 
 
 @app.post("/api/paper-lab/presets")
 async def add_paper_presets(request: Request):
-    """Start every researched preset that is not running yet (or only `keys`)."""
+    """Start the researched presets of one tier (`tier`, by default the first,
+    profit factor 3+) or only `keys`, skipping any that already run."""
     try:
         body = await request.json() if await request.body() else {}
-        keys = body.get("keys") if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            raise ValueError("send a JSON object")
+        keys, tier = body.get("keys"), body.get("tier")
         if keys is not None and not isinstance(keys, list):
             raise ValueError("keys must be a list")
-        wanted = [p for p in paper_lab.load_presets() if keys is None or p["key"] in keys]
+        doc = paper_lab.presets_doc()
+        if keys is None:
+            tier = tier or next((t["id"] for t in doc.get("tiers") or []), None)
+        wanted = [p for p in doc["presets"]
+                  if (p["key"] in keys if keys is not None else p.get("tier") == tier)]
         if not wanted:
             raise ValueError("no matching presets")
         risk = agent.risk_settings()

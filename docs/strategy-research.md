@@ -1,3 +1,110 @@
+# Strategy research — 2026-12-15, part 2: more coins and a faster tier
+
+Goal: at least one trade a day from strategies like the 30 below. Result:
+**no single strategy does that at a profit factor of 3**, and 8 more
+profit factor 3+ setups from 13 more coins bring the group to 38, which
+still trade 0.84 times a day together. An opt-in faster tier of 84 setups at
+a profit factor of 2 or more takes the total to 122 and about 4.3 trades a
+day, with a new trade on 88% of days. Both tiers are in
+`data/paper_presets.json`, and the Paper Lab adds each tier with one button.
+
+## Why one strategy cannot do it
+
+In part 1, the 118 setups that traded at least once a day had a median
+profit factor of 0.83 after costs, and the best reached 1.01. The best at
+0.25 to 1 trade a day reached 1.85. All 46 setups with a profit factor of 3
+or more traded less than once every 10 days. The high profit factors come
+from rare, large trend moves. Frequent trades pay fees and slippage on small
+moves.
+
+## Method
+
+- Coins: the 13 Delta India USD perpetuals listed before 2025 with at least
+  $0.3M of turnover on 2026-12-15, chosen before any backtest: AVAX, BCH,
+  LTC, LINK, BNB, UNI, DOT, NEAR, MEME, AAVE, ETC, TAO and ACT. History runs
+  from their Delta listing: April to May 2024 for most, July 2024 for TAO and
+  November 2024 for ACT.
+- Strategies: those in the repo, with the same settings as part 1: the 13
+  modules added in part 1, Donchian Trend, and the existing strategies that
+  run on 1h, 4h or 1d candles.
+- Candles: 4h and 1d. 1h stopped after 94 runs. In part 1 no 1h setup reached
+  a profit factor of 3: the best was 2.12, and 1 of 391 was above 2. The 94
+  new 1h runs peaked at 1.24.
+- Same engine, costs and pass rule as part 1: 1,277 backtests here, 2,513
+  over both parts.
+- A long-only setup whose backtest trades exactly match its long + short
+  twin's is kept once, as the long + short version. That applied to Momentum
+  60 on LINK.
+- Faster tier: the same checks over both parts, with a profit factor of at
+  least 2, and at least 1.5 with doubled costs. SMA-50 Trend on ETH (2.66) is
+  left out: it trades the full balance without a stop, so it is not
+  comparable at 1% risk.
+
+## Results
+
+- Of 1,185 backtests with at least 10 trades on the 13 coins: 677 (57%) lost
+  money, 55 had a profit factor of 2 or more, and 11 had 3 or more. 9 passed
+  every check; 8 remain after the twin rule. Each coin's median profit
+  factor ran from 0.49 (ACT) to 1.31 (NEAR).
+- 84 more setups over both parts passed the faster tier's checks: 63 on
+  daily candles, 20 on 4h and 1 on 1h. ETH and DOGE have 12 each, XRP 10,
+  BTC and SOL 9 each.
+
+The 8 new setups with a profit factor of 3 or more:
+
+| Setup | Coin | Candles | PF | Trades | Return | 1st half | 2nd half | Worst DD | PF, double costs | Without best 3 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Crash Rebound | BCH | 4h | 11.58 | 18 | +5.8% | +4.0% | +1.7% | 0.8% | 10.57 | +344 |
+| Momentum 60 L+S | UNI | 1d | 4.95 | 14 | +5.6% | +2.5% | +2.6% | 2.6% | 4.76 | +68 |
+| Momentum 60 L+S | LINK | 1d | 4.93 | 18 | +11.9% | +9.6% | +6.3% | 5.0% | 4.77 | -185 |
+| TRIX Trend L+S | BNB | 1d | 4.87 | 10 | +13.0% | +13.2% | +6.2% | 7.5% | 4.78 | -116 |
+| Crash Rebound | ETC | 4h | 4.41 | 15 | +3.1% | +2.6% | +0.5% | 1.3% | 4.04 | +74 |
+| Momentum 60 | AAVE | 1d | 3.85 | 17 | +5.9% | +5.7% | +0.3% | 3.5% | 3.73 | -20 |
+| Aroon Trend | UNI | 1d | 3.17 | 12 | +5.7% | +4.6% | +1.1% | 3.6% | 3.11 | -117 |
+| Heikin-Ashi Trend L+S | DOT | 1d | 3.07 | 19 | +4.4% | +1.1% | +3.3% | 1.7% | 2.96 | -7 |
+
+How often the presets opened trades together in the backtest's last year,
+2025-12-15 to 2026-12-14:
+
+| Presets | Setups | Trades | Per day | Days with a new trade | Longest gap | Trades a month (min / median / max) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Part 1's 30 | 30 | 255 | 0.70 | 36% | 14 days | 11 / 19 / 36 |
+| Profit factor 3+ | 38 | 308 | 0.84 | 41% | 11 days | 16 / 23 / 42 |
+| With the faster tier | 122 | 1,573 | 4.31 | 88% | 4 days | 60 / 137 / 195 |
+
+## Limits
+
+- **More tries, more luck.** 2,513 backtests now. At a profit factor of 2,
+  passing by chance is common: expect many of the faster tier to fail on
+  paper.
+- **Bursts, not a steady flow.** Trend setups enter together when a big move
+  starts, so a day with a trade often has several and quiet weeks have none.
+  "Days with a new trade" is the better guide to "a trade every day".
+- **Near-copies.** Many faster-tier setups are variants of the same trend
+  rule on the same coin, such as the daily XRP and ETH trend rules. 4.3
+  trades a day are not 4.3 independent bets.
+- **A falling year.** The frequency window was a bear market: BTC fell 48%,
+  ETH 55% and XRP 62%. Other markets will give a different pace.
+- **Thin coins.** BCH, ETC and DOT turned over less than $0.5M a day on Delta
+  on 2026-12-15. Real fills there can be worse than the 2 bps of slippage
+  modelled.
+
+## What changed
+
+- `data/paper_presets.json` holds 122 presets in two tiers: `pf3` (38) and
+  `pf2` (84). Each tier carries its pass rule and how often it trades
+  together with the tiers above it.
+- The Paper Lab's "Researched strategies" card shows each tier with its pace
+  and its own button. `POST /api/paper-lab/presets` takes `{"tier": "pf2"}`;
+  the default is `pf3`.
+- The Paper Lab allows 200 tests (was 100). Hourly and slower candles are
+  downloaded at most every 30 s (was every 5 s). 122 tests on 27 coin and
+  timeframe pairs made 28 candle requests every 30 s against Delta's live
+  API. Adding presets loads Delta's product list in one request, and a coin
+  whose market data fails is not asked again in the same batch.
+
+---
+
 # Strategy research — 2026-12-15: published rules, profit factor 3 screen
 
 Goal: find 50+ published strategies with a profit factor of at least 3 and

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from core import backtest_lab, db, paper_lab
-from core.delta_client import DeltaError
+from core.delta_client import DeltaClient, DeltaError
 from core.paper_lab import LabClient, PaperLab
 from core.settings import RiskConfig
 from strategies.base import Action, BaseStrategy, Signal
@@ -108,6 +108,33 @@ def test_client_cannot_send_orders_or_read_the_account(monkeypatch):
     for call in (client.get_positions, client.get_balance, lambda: client.place_order(1, 1, "buy")):
         with pytest.raises(DeltaError, match="never sends"):
             call()
+
+
+def test_hourly_and_slower_candles_are_downloaded_at_most_every_30_seconds(monkeypatch):
+    calls, now = [], [1000.0]
+    monkeypatch.setattr(DeltaClient, "get_candles", lambda self, *args: calls.append(args[1]) or [])
+    monkeypatch.setattr(paper_lab.time, "monotonic", lambda: now[0])
+    client = LabClient()
+
+    def cycle(seconds):
+        now[0] += seconds
+        client.new_cycle()
+        for resolution in ("1d", "4h", "5m"):
+            client.get_candles("BTCUSD", resolution, 0, 100)
+
+    for seconds in (0, 5, 5, 25):
+        cycle(seconds)
+    # 5m candles every cycle; 1d and 4h again only once 30 s have passed
+    assert calls == ["1d", "4h", "5m", "5m", "5m", "1d", "4h", "5m"]
+
+
+def test_products_load_in_one_request(monkeypatch):
+    listing = [{"symbol": "BTCUSD", "contract_value": 0.001}, {"symbol": "XRPUSD", "contract_value": 1}]
+    monkeypatch.setattr(DeltaClient, "get_products", lambda self, *args: listing)
+    monkeypatch.setattr(DeltaClient, "get_product", lambda self, symbol: pytest.fail(f"asked for {symbol}"))
+    client = LabClient()
+    client.load_products()
+    assert client.get_product("XRPUSD")["contract_value"] == 1
 
 
 def test_stop_hit_while_the_server_was_down_is_not_missed(make):

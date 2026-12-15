@@ -156,13 +156,15 @@ Read [the sources, exact rules, costs, and measured results](docs/strategy-resea
 The initial comparison did **not** establish two profitable strategies. These
 remain experimental paper/testnet candidates.
 
-The 2026-12-15 screen ran 1,236 backtests of published rule sets (Turtle,
-moving-average crosses, Keltner, Bollinger, momentum and others) on six
-coins. 30 setups reached a profit factor of 3 or more with robustness checks.
-They are listed in `data/paper_presets.json`, and the Paper Lab's
-**Researched strategies** card paper trades them in one click. Most passed by
-selection on one coin's rally, so paper trading, not the backtest, decides
-which deserve a place on the demo bot.
+The 2026-12-15 screens ran 2,513 backtests of published rule sets (Turtle,
+moving-average crosses, Keltner, Bollinger, momentum and others) on 19
+coins. 38 setups reached a profit factor of 3 or more with robustness checks;
+together they open fewer than one trade a day. An opt-in faster tier adds 84
+setups at a profit factor of 2 or more, for about 4 trades a day in the
+backtest. They are listed in `data/paper_presets.json`, and the Paper Lab's
+**Researched strategies** card paper trades each tier in one click. Most
+passed by selection on one coin's rally, so paper trading, not the backtest,
+decides which deserve a place on the demo bot.
 
 ## Strategies and development
 

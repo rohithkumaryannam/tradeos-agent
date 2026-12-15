@@ -10,6 +10,7 @@ import pytest
 from core import backtest_lab, paper_lab
 from core.agent import Agent, strategy_meta
 from core.backtest import simulate
+from core.delta_client import DeltaError
 from core.paper_lab import PaperLab
 from core.settings import RiskConfig, Settings
 from strategies.base import Action
@@ -133,17 +134,32 @@ def test_crash_rebound_buys_the_drop_and_sells_after_the_hold():
 
 
 # ── presets ──
-PRESETS = json.loads(paper_lab.PRESETS.read_text())["presets"]
+PRESETS_DOC = json.loads(paper_lab.PRESETS.read_text())
+PRESETS = PRESETS_DOC["presets"]
+
+
+# each tier's bar: (profit factor, profit factor with doubled costs)
+TIER_BARS = {"pf3": (3, 2), "pf2": (2, 1.5)}
 
 
 def test_presets_are_valid_and_meet_the_published_bar():
-    assert len(PRESETS) >= 10
+    assert len(PRESETS) >= 10 and PRESETS_DOC["tested"] > len(PRESETS)
+    assert len(PRESETS) <= paper_lab.MAX_TESTS, "the lab must have room for every preset"
     assert len({p["key"] for p in PRESETS}) == len(PRESETS)
+    tiers = PRESETS_DOC["tiers"]
+    assert [t["id"] for t in tiers] == list(TIER_BARS)
+    # the first tier keeps the original bar; each tier's pace counts the tiers above it
+    assert sum(p["tier"] == "pf3" for p in PRESETS) >= 30
+    for k, t in enumerate(tiers):
+        f = t["frequency"]
+        assert f["setups"] == sum(p["tier"] in TIER_BARS and list(TIER_BARS).index(p["tier"]) <= k for p in PRESETS)
+        assert f["from"] < f["to"] and f["trades"] > 0 and 0 < f["days_with_a_new_trade_pct"] <= 100
+    assert tiers[1]["frequency"]["trades_per_day"] > tiers[0]["frequency"]["trades_per_day"]
     for p in PRESETS:
-        bt = p["backtest"]
-        assert bt["profit_factor"] >= 3 and bt["trades"] >= 10, p["key"]
+        bt, (bar, double_cost_bar) = p["backtest"], TIER_BARS[p["tier"]]
+        assert bt["profit_factor"] >= bar and bt["trades"] >= 10, p["key"]
         assert bt["first_half_return_pct"] > 0 and bt["second_half_return_pct"] > 0, p["key"]
-        assert bt["profit_factor_double_costs"] >= 2, p["key"]
+        assert bt["profit_factor_double_costs"] >= double_cost_bar, p["key"]
         assert p["source"] and len(p["label"]) <= 60
         params = backtest_lab.validate({**{k: p[k] for k in ("symbol", "strategy", "params", "resolution")},
                                         "label": p["label"]}, risk=LIVE_RISK, default_risk_pct=1.0)
@@ -181,6 +197,29 @@ def test_adding_presets_skips_running_ones_and_respects_the_limit(monkeypatch):
     assert len(lab.tests) == 6
 
 
+class FlakyFeed(Feed):
+    """XRP's market data is down."""
+
+    def __init__(self):
+        self.asked = []
+
+    def get_product(self, symbol):
+        self.asked.append(symbol)
+        if symbol == "XRPUSD":
+            raise DeltaError("503 Service Temporarily Unavailable")
+        return super().get_product(symbol)
+
+
+def test_a_coin_whose_market_data_is_down_is_asked_once():
+    feed = FlakyFeed()
+    xrp = [p for p in PRESETS if p["symbol"] == "XRPUSD"][:3]
+    other = next(p for p in PRESETS if p["symbol"] != "XRPUSD")
+    result = PaperLab(client=feed).add_presets(preset_requests(xrp + [other]))
+    assert [t["symbol"] for t in result["added"]] == [other["symbol"]]
+    assert len(result["failed"]) == 3 and all("not answering" in f["error"] for f in result["failed"])
+    assert feed.asked.count("XRPUSD") == 1
+
+
 def test_presets_api(monkeypatch):
     from fastapi.testclient import TestClient
     server = importlib.import_module("server")
@@ -189,11 +228,19 @@ def test_presets_api(monkeypatch):
     client = TestClient(server.app)
     listed = client.get("/api/paper-lab/presets").json()
     assert len(listed["presets"]) == len(PRESETS) and not any(p["running"] for p in listed["presets"])
+    assert listed["tested"] == PRESETS_DOC["tested"] and listed["tiers"] == PRESETS_DOC["tiers"]
     one = client.post("/api/paper-lab/presets", json={"keys": [PRESETS[0]["key"]]}).json()
     assert [t["label"] for t in one["added"]] == [PRESETS[0]["label"]]
     assert one["added"][0]["risk_pct"] == 1.0
-    rest = client.post("/api/paper-lab/presets").json()
-    assert len(rest["added"]) == len(PRESETS) - 1 and rest["already_running"] == 1
-    assert client.post("/api/paper-lab/presets", json={"keys": ["nope"]}).status_code == 400
+    # no tier named: the profit factor 3+ tier only
+    first = client.post("/api/paper-lab/presets").json()
+    pf3 = sum(p["tier"] == "pf3" for p in PRESETS)
+    assert PRESETS[0]["tier"] == "pf3" and len(first["added"]) == pf3 - 1 and first["already_running"] == 1
+    assert not any(p["running"] for p in client.get("/api/paper-lab/presets").json()["presets"] if p["tier"] == "pf2")
+    faster = client.post("/api/paper-lab/presets", json={"tier": "pf2"}).json()
+    assert len(faster["added"]) == len(PRESETS) - pf3 and faster["already_running"] == 0
+    for bad in ({"keys": ["nope"]}, {"tier": "nope"}, {"keys": "x"}):
+        assert client.post("/api/paper-lab/presets", json=bad).status_code == 400
+    assert client.post("/api/paper-lab/presets", json=["x"]).status_code == 400
     assert all(p["running"] for p in client.get("/api/paper-lab/presets").json()["presets"])
     assert len(client.get("/api/paper-lab").json()["tests"]) == len(PRESETS)

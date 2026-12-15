@@ -85,32 +85,51 @@ function NewTest({ onCreated, full, copyTag }) {
 }
 
 /** Researched setups (data/paper_presets.json): add every one not yet running. */
+function presetRows(presets) {
+  return html`<div class="table-wrap" style="max-height:300px"><table class="t compact"><thead><tr><th>Setup</th><th class="r">PF</th></tr></thead>
+    <tbody>${presets.map((p) => html`<tr key=${p.key} title=${`${p.source}. Backtest ${p.backtest.from} to ${p.backtest.to}; max drawdown ${p.backtest.max_drawdown_pct}%; with doubled costs PF ${p.backtest.profit_factor_double_costs}`}>
+      <td style="white-space:normal"><b>${strategyLabel(p.strategy)}</b><div class="faint" style="font-size:12px">${p.symbol} · ${p.resolution} · ${p.label.split(" · ")[0]}${p.running ? html` · <span class="up">running</span>` : ""}</div></td>
+      <td class="r"><b class="num">${p.backtest.profit_factor}</b><div class="faint num" style="font-size:12px">${p.backtest.trades} trades</div></td></tr>`)}</tbody></table></div>`;
+}
+
+/** How often a tier traded in the backtest, counting the tiers above it too. */
+function tierPace(f, withAbove) {
+  return `${withAbove ? `Together with the tier above (${f.setups} setups in all), they` : "Together they"} opened ${f.trades_per_day} trades a day in the backtest's last year (${f.from} to ${f.to}), with a new trade on ${f.days_with_a_new_trade_pct}% of days and never more than ${f.longest_gap_days} days in a row without one.`;
+}
+
 function Presets({ count, max, onAdded }) {
   const [data, setData] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const load = () => api(`${LAB}/presets`).then(setData).catch(() => {});
   useEffect(() => { load(); }, [count]);
   const presets = data?.presets || [];
   if (!presets.length) return null;
-  const waiting = presets.filter((p) => !p.running);
+  const tiers = data.tiers?.length ? data.tiers : [{ id: undefined, title: "", rule: "" }];
   const room = Math.max(0, (max ?? data.max) - count);
-  const add = async () => {
-    setBusy(true);
-    const r = await act(() => api(`${LAB}/presets`, { method: "POST", body: {} }), { fail: "Couldn't add the researched strategies", refresh: false });
-    setBusy(false);
+  const add = async (tier) => {
+    setBusy(tier || "all");
+    const r = await act(() => api(`${LAB}/presets`, { method: "POST", body: tier ? { tier } : {} }), { fail: "Couldn't add the researched strategies", refresh: false });
+    setBusy("");
     if (!r) return;
     const notes = [r.already_running && `${r.already_running} already running`, r.no_room && `${r.no_room} skipped: test limit reached`, r.failed?.length && `${r.failed.length} failed: ${r.failed[0].error}`].filter(Boolean);
     toast(`${r.added.length} researched strateg${r.added.length === 1 ? "y" : "ies"} now paper trading`, { body: notes.join(" · "), tone: r.added.length ? "up" : "warn", icon: r.added.length ? "check" : "alert" });
     load(); onAdded();
   };
-  return html`<${Card} title="Researched strategies" icon="flask" sub=${`${presets.length} setups with a backtest profit factor of 3 or more`}><div class="stack">
-    <div class="faint" style="font-size:12.5px">Each passed on Delta's history since 2024 (profit factor ≥ 3, at least 10 trades, profitable in both halves, still ≥ 2 with doubled costs). That is a filter on the past, not a promise: most were picked from ${data?.tested ?? "many"} tries and rest on a few big trades. Paper trading shows which ones hold up.</div>
-    <div class="table-wrap" style="max-height:300px"><table class="t compact"><thead><tr><th>Setup</th><th class="r">PF</th></tr></thead>
-      <tbody>${presets.map((p) => html`<tr key=${p.key} title=${`${p.source}. Backtest ${p.backtest.from} to ${p.backtest.to}; max drawdown ${p.backtest.max_drawdown_pct}%; with doubled costs PF ${p.backtest.profit_factor_double_costs}`}>
-        <td style="white-space:normal"><b>${strategyLabel(p.strategy)}</b><div class="faint" style="font-size:12px">${p.symbol} · ${p.resolution} · ${p.label.split(" · ")[0]}${p.running ? html` · <span class="up">running</span>` : ""}</div></td>
-        <td class="r"><b class="num">${p.backtest.profit_factor}</b><div class="faint num" style="font-size:12px">${p.backtest.trades} trades</div></td></tr>`)}</tbody></table></div>
-    <${Button} variant="primary" block icon="plus" loading=${busy} disabled=${busy || !waiting.length || !room} onClick=${add}>
-      ${!waiting.length ? "All researched strategies are running" : !room ? "Test limit reached" : `Paper trade ${Math.min(waiting.length, room)} of them`}</${Button}>
+  return html`<${Card} title="Researched strategies" icon="flask" sub=${`${presets.length} setups picked from ${data.tested ? data.tested.toLocaleString() : "many"} backtests`}><div class="stack">
+    <div class="faint" style="font-size:12.5px">Each passed on Delta's history since 2024 and is checked for both halves of it and for doubled costs. That is a filter on the past, not a promise: most rest on a few big trades, and some passed by luck. Paper trading shows which ones hold up.</div>
+    ${tiers.map((t, k) => {
+      const mine = presets.filter((p) => p.tier === t.id);
+      if (!mine.length) return null;
+      const waiting = mine.filter((p) => !p.running);
+      const button = html`<${Button} variant=${k ? "" : "primary"} block icon="plus" loading=${busy === (t.id || "all")} disabled=${!!busy || !waiting.length || !room} onClick=${() => add(t.id)}>
+        ${!waiting.length ? "All of them are running" : !room ? "Test limit reached" : `Paper trade ${Math.min(waiting.length, room)} of them`}</${Button}>`;
+      return html`<div class="stack" key=${t.id || "all"} style=${k ? "border-top:1px solid var(--border);padding-top:12px" : ""}>
+        ${t.title && html`<div><b>${t.title}</b> <span class="faint">· ${mine.length} setups</span>${t.rule && html`<div class="faint" style="font-size:12px">${t.rule}</div>`}</div>`}
+        ${t.frequency && html`<div style="font-size:12.5px">${k ? "More trades, weaker edge. " : "Each trades rarely. "}${tierPace(t.frequency, k > 0)}</div>`}
+        ${k ? html`<details><summary class="faint" style="cursor:pointer;font-size:12.5px">Show the ${mine.length} setups</summary>${presetRows(mine)}</details>` : presetRows(mine)}
+        ${button}
+      </div>`;
+    })}
   </div></${Card}>`;
 }
 

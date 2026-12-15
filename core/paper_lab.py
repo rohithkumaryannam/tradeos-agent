@@ -16,7 +16,8 @@ testnet the demo account trades on. Fees and slippage are charged per fill;
 funding and liquidation are not modelled. State lives in data/paper_lab.json.
 
 data/paper_presets.json lists researched setups (see docs/strategy-research.md)
-that the dashboard can add in one go; a preset already running is skipped.
+in tiers: profit factor 3+ first, then a faster tier that trades more often.
+The dashboard adds a tier in one go; a preset already running is skipped.
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from core import db
-from core.agent import Agent, strategy_meta
+from core.agent import Agent, _RES_SECONDS, strategy_meta
 from core.backtest_lab import PUBLIC_API, risk_config
 from core.broker import PaperBroker, Position
 from core.delta_client import DeltaClient, DeltaError
@@ -45,9 +46,16 @@ PRESETS = PATH.with_name("paper_presets.json")
 POLL_SECONDS = 5  # Delta public API allows far more; one call per coin and timeframe in use, shared by its tests
 # Tests on the same coin and timeframe share one candle download per cycle, so
 # the cycle grows with the coins and timeframes in use, not with the tests.
-MAX_TESTS = 100
+# Hourly and slower candles are downloaded again at most every 30 s: the stop
+# is still checked against the candle's high and low, at most 30 s later.
+SLOW_CANDLE_SECONDS = 30
+MAX_TESTS = 200
 CONFIG_KEYS = ("symbol", "strategy", "params", "resolution", "risk_pct", "equity",
                "fee_bps", "slippage_bps", "bracket_owns_exit", "full_balance", "risk")
+
+
+class MarketDataDown(ValueError):
+    """Delta's public market data did not answer."""
 
 
 class LabClient(DeltaClient):
@@ -67,7 +75,8 @@ class LabClient(DeltaClient):
     def get_candles(self, symbol, resolution, start, end):
         key = (symbol, resolution, end - start)
         hit = self._cache.get(key)
-        if hit and (hit[2] == self._cycle or time.monotonic() - hit[0] < POLL_SECONDS / 2):
+        fresh = SLOW_CANDLE_SECONDS if _RES_SECONDS.get(resolution, 0) >= 3600 else POLL_SECONDS / 2
+        if hit and (hit[2] == self._cycle or time.monotonic() - hit[0] < fresh):
             return hit[1]
         candles = super().get_candles(symbol, resolution, start, end)
         self._cache[key] = (time.monotonic(), candles, self._cycle)
@@ -80,6 +89,13 @@ class LabClient(DeltaClient):
         product = super().get_product(symbol)
         self._products[symbol] = (time.monotonic(), product)
         return product
+
+    def load_products(self):
+        """Cache every live perpetual in one request, before adding many tests."""
+        now = time.monotonic()
+        for product in self.get_products():
+            if isinstance(product, dict) and product.get("symbol"):
+                self._products[product["symbol"]] = (now, product)
 
     def _request(self, method, path, params=None, body=None, signed=False):
         if signed or method != "GET":
@@ -308,7 +324,7 @@ class PaperLab:
             value = float(self.client.get_product(config["symbol"]).get("contract_value") or 0)
         except DeltaError as e:
             log.warning("paper test not created: %s", e)
-            raise ValueError("Delta's market data is not answering right now; try again in a minute")
+            raise MarketDataDown("Delta's market data is not answering right now; try again in a minute")
         if not math.isfinite(value) or value <= 0:
             raise ValueError(f"{config['symbol']} is not available on Delta's live market")
         config["contract_value"] = value
@@ -377,11 +393,16 @@ class PaperLab:
 
     def add_presets(self, requests: list[dict]) -> dict:
         """Start a test for every validated preset request (backtest_lab.validate
-        output) that is not running yet, up to the test limit."""
+        output) that is not running yet, up to the test limit. Products come in
+        one request; a coin whose market data fails is not asked again."""
+        try:
+            getattr(self.client, "load_products", lambda: None)()
+        except DeltaError as e:
+            log.warning("paper presets: no product list (%s); asking per coin", e)
         running = {self._same_setup(t.config) for t in list(self.tests.values())}
-        added, skipped, no_room, failed = [], 0, 0, []
+        added, skipped, no_room, failed, down = [], 0, 0, [], {}
         for params in requests:
-            key = self._same_setup(params)
+            key, symbol = self._same_setup(params), params["symbol"]
             if key in running:
                 skipped += 1
                 continue
@@ -389,16 +410,31 @@ class PaperLab:
                 no_room += 1
                 continue
             try:
+                if symbol in down:
+                    raise down[symbol]
                 added.append(self.create(params))
             except ValueError as e:
-                failed.append({"label": params.get("label"), "symbol": params["symbol"], "error": str(e)})
+                if isinstance(e, MarketDataDown):
+                    down[symbol] = e
+                failed.append({"label": params.get("label"), "symbol": symbol, "error": str(e)})
                 continue
             running.add(key)
         return {"added": added, "already_running": skipped, "no_room": no_room, "failed": failed}
 
-def load_presets() -> list[dict]:
+
+def presets_doc() -> dict:
+    """data/paper_presets.json: the presets (each in a tier), how many
+    backtests they were picked from (`tested`) and, per tier, its pass rule
+    and how often it trades together with the tiers above it (`tiers`)."""
     try:
-        return list(json.loads(PRESETS.read_text())["presets"])
-    except (OSError, ValueError, KeyError, TypeError):
-        log.warning("paper presets unreadable: %s", PRESETS)
-        return []
+        doc = json.loads(PRESETS.read_text())
+        if isinstance(doc, dict) and isinstance(doc.get("presets"), list):
+            return doc
+    except (OSError, ValueError):
+        pass
+    log.warning("paper presets unreadable: %s", PRESETS)
+    return {"presets": []}
+
+
+def load_presets() -> list[dict]:
+    return list(presets_doc()["presets"])
