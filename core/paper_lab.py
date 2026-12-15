@@ -14,6 +14,9 @@ Isolation from the live bot:
 Prices are Delta's real public market (as in the Backtest Lab), not the
 testnet the demo account trades on. Fees and slippage are charged per fill;
 funding and liquidation are not modelled. State lives in data/paper_lab.json.
+
+data/paper_presets.json lists researched setups (see docs/strategy-research.md)
+that the dashboard can add in one go; a preset already running is skipped.
 """
 from __future__ import annotations
 
@@ -28,7 +31,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from core import db
-from core.agent import Agent
+from core.agent import Agent, strategy_meta
 from core.backtest_lab import PUBLIC_API, risk_config
 from core.broker import PaperBroker, Position
 from core.delta_client import DeltaClient, DeltaError
@@ -38,8 +41,11 @@ from strategies.loader import load_strategy
 log = logging.getLogger("tradeos.paper_lab")
 
 PATH = Path(__file__).resolve().parent.parent / "data" / "paper_lab.json"
+PRESETS = PATH.with_name("paper_presets.json")
 POLL_SECONDS = 5  # Delta public API allows far more; one call per coin and timeframe in use, shared by its tests
-MAX_TESTS = 60  # 43 measured at ~4 s per 5 s cycle, mostly waiting on Delta; past that the loop runs back to back
+# Tests on the same coin and timeframe share one candle download per cycle, so
+# the cycle grows with the coins and timeframes in use, not with the tests.
+MAX_TESTS = 100
 CONFIG_KEYS = ("symbol", "strategy", "params", "resolution", "risk_pct", "equity",
                "fee_bps", "slippage_bps", "bracket_owns_exit", "full_balance", "risk")
 
@@ -51,15 +57,29 @@ class LabClient(DeltaClient):
         super().__init__(base_url=PUBLIC_API)
         self.session.proxies = {}  # the fixed-IP proxy is for the signed account
         self._cache: dict = {}
+        self._products: dict = {}
+        self._cycle = 0
+
+    def new_cycle(self):
+        """Candles fetched from here on are shared by every test until the next cycle."""
+        self._cycle += 1
 
     def get_candles(self, symbol, resolution, start, end):
         key = (symbol, resolution, end - start)
         hit = self._cache.get(key)
-        if hit and time.monotonic() - hit[0] < POLL_SECONDS / 2:
+        if hit and (hit[2] == self._cycle or time.monotonic() - hit[0] < POLL_SECONDS / 2):
             return hit[1]
         candles = super().get_candles(symbol, resolution, start, end)
-        self._cache[key] = (time.monotonic(), candles)
+        self._cache[key] = (time.monotonic(), candles, self._cycle)
         return candles
+
+    def get_product(self, symbol):
+        hit = self._products.get(symbol)
+        if hit and time.monotonic() - hit[0] < 3600:
+            return hit[1]
+        product = super().get_product(symbol)
+        self._products[symbol] = (time.monotonic(), product)
+        return product
 
     def _request(self, method, path, params=None, body=None, signed=False):
         if signed or method != "GET":
@@ -248,6 +268,7 @@ class PaperLab:
             stop.wait(POLL_SECONDS)
 
     def cycle(self, stop=None):
+        getattr(self.client, "new_cycle", lambda: None)()
         for test in list(self.tests.values()):
             if stop is not None and stop.is_set():
                 return
@@ -331,3 +352,53 @@ class PaperLab:
     def detail(self, test_id: str) -> dict:
         test = self._get(test_id)
         return {**test.summary(), "history": test.trades[-500:], "feed": test.recent}
+
+    # ── researched presets ──
+    @staticmethod
+    def _same_setup(config: dict) -> tuple:
+        """Two tests run the same setup when coin, timeframe, strategy and its
+        effective parameters (defaults filled in) all match."""
+        try:
+            defaults = strategy_meta(config["strategy"])["defaults"]
+        except Exception:
+            defaults = {}
+        params = {**defaults, **config["params"]}
+        return (config["symbol"], config["resolution"], config["strategy"],
+                json.dumps(params, sort_keys=True, default=str))
+
+    def presets(self) -> list[dict]:
+        """The researched presets, each marked `running` if a test already runs it."""
+        running = {self._same_setup(t.config) for t in list(self.tests.values())}
+        out = []
+        for preset in load_presets():
+            config = {k: preset[k] for k in ("symbol", "resolution", "strategy", "params")}
+            out.append({**preset, "running": self._same_setup(config) in running})
+        return out
+
+    def add_presets(self, requests: list[dict]) -> dict:
+        """Start a test for every validated preset request (backtest_lab.validate
+        output) that is not running yet, up to the test limit."""
+        running = {self._same_setup(t.config) for t in list(self.tests.values())}
+        added, skipped, no_room, failed = [], 0, 0, []
+        for params in requests:
+            key = self._same_setup(params)
+            if key in running:
+                skipped += 1
+                continue
+            if len(self.tests) >= MAX_TESTS:
+                no_room += 1
+                continue
+            try:
+                added.append(self.create(params))
+            except ValueError as e:
+                failed.append({"label": params.get("label"), "symbol": params["symbol"], "error": str(e)})
+                continue
+            running.add(key)
+        return {"added": added, "already_running": skipped, "no_room": no_room, "failed": failed}
+
+def load_presets() -> list[dict]:
+    try:
+        return list(json.loads(PRESETS.read_text())["presets"])
+    except (OSError, ValueError, KeyError, TypeError):
+        log.warning("paper presets unreadable: %s", PRESETS)
+        return []

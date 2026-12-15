@@ -1,3 +1,128 @@
+# Strategy research — 2026-12-15: published rules, profit factor 3 screen
+
+Goal: find 50+ published strategies with a profit factor of at least 3 and
+paper trade them. Result: **30 setups passed, not 50.** They are in
+`data/paper_presets.json`, and the Paper Lab adds them in one click. Passing
+here is a filter on the past, not proof: read the limits below before
+trusting any of them.
+
+## Method
+
+- Sources: well-known published rule sets (books, journals, practitioner
+  research). Each strategy file names its source. Background reading:
+  [Catching Crypto Trends](https://ideas.repec.org/p/chf/rpseri/rp2580.html)
+  (Zarattini, Pagani and Barbon, 2025);
+  [The Seasonality of Bitcoin](https://quantpedia.com/the-seasonality-of-bitcoin/)
+  (Quantpedia); a test of almost 15,000 crypto rules,
+  [Annals of Operations Research](https://link.springer.com/article/10.1007/s10479-019-03357-1)
+  (2019); the day-of-week effect,
+  [Caporale and Plastun](https://econpapers.repec.org/RePEc:eee:finlet:v:31:y:2019:i:c:p:78-92)
+  (2019); and an out-of-sample warning,
+  [Robust Edge or Backtest Illusion?](https://enigma.or.id/index.php/economy/article/download/133/208/).
+- Candidates: 27 new rule sets, plus the 6 existing strategies that run on
+  1h, 4h or 1d candles (Donchian Trend, Time-Series Momentum, Trend Combo
+  4H, Donchian Breakout, DarkKnight SOL and SMA-50 Trend). The rule sets
+  are Turtle 20/10 and 55/20; moving-average crosses 20/100, 50/200, 5/150,
+  price/50 and price/200; Keltner and Bollinger breakouts; MACD; ADX/DMI;
+  Parabolic SAR; Aroon; Hull MA; KAMA; Chandelier; Heikin-Ashi; Vortex; TRIX;
+  Elder Impulse; absolute momentum over 14, 30 and 60 candles; OBV; CCI; IBS;
+  crash rebound; Bollinger reversion; Connors' down-streak and Double Seven;
+  stochastic pullback; Raschke's Holy Grail; the 21:00-23:00 UTC Bitcoin
+  session; and the Monday hold. Each ran with its published default settings
+  only, with no tuning.
+- Grid: every candidate on BTC, ETH, SOL, XRP, DOGE and ADA, on 1h, 4h and
+  1d candles where supported, long only and long + short. That is 1,236
+  backtests.
+- Engine: the same `simulate()` the Backtest Lab and Paper Lab use, with
+  all Delta India history (BTC from 2023-12-29, the others from Feb-Apr 2024),
+  $10,000, 1% risk per trade, 5 bps fee + 2 bps slippage per side,
+  closed-candle signals, next-open fills and exits like the demo account.
+  Daily setups start as soon as their own warm-up allows instead of after
+  300 candles, so they get the full window.
+- Pass rule, fixed before any result: profit factor of at least 3, at least
+  10 trades, profitable in both halves of the window, and a profit factor of
+  at least 2 with doubled costs (10 + 4 bps).
+
+## Results
+
+- Of 1,171 backtests with at least 10 trades: 470 (40%) lost money (profit
+  factor under 1), 134 had a profit factor of 2 or more, and 46 had 3 or
+  more. 30 of those 46 also passed the halves and doubled-cost checks.
+- The typical strategy is far below 3: the median profit factor of each
+  strategy across coins and timeframes is 0.7 to 1.8. Donchian Trend 1.84,
+  Trend Combo 4H 1.60 and TRIX 1.41 lead.
+- Never reached a pass: MACD, ADX/DMI, Parabolic SAR, KAMA, Vortex, OBV,
+  IBS, Bollinger reversion, down-streak, Double Seven, stochastic pullback,
+  Holy Grail, the evening session (median profit factor 0.72 after costs),
+  the Monday hold (0.94), and the existing strategies other than Donchian
+  Trend. Their modules were not added.
+
+The 30 setups that passed, with profit factor (PF) measured on all history;
+"without best 3" is the net profit in dollars without the 3 best trades:
+
+| Setup | Coin | Candles | PF | Trades | Return | 1st half | 2nd half | Worst DD | PF, double costs | Without best 3 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Turtle 55/20 L+S | XRP | 1d | 10.02 | 10 | +27.1% | +18.0% | +7.8% | 7.7% | 9.84 | +89 |
+| Momentum 60 | XRP | 1d | 8.84 | 34 | +32.5% | +31.7% | +0.6% | 11.9% | 8.31 | -186 |
+| Donchian 20 | XRP | 1d | 8.37 | 16 | +64.5% | +61.4% | +1.9% | 17.5% | 8.04 | -506 |
+| Turtle 20/10 | XRP | 1d | 8.36 | 11 | +52.2% | +50.9% | +0.9% | 9.9% | 8.19 | -594 |
+| Bollinger Breakout | XRP | 1d | 8.05 | 14 | +28.7% | +27.6% | +0.9% | 5.6% | 7.86 | -228 |
+| Crash Rebound | ETH | 4h | 7.79 | 16 | +3.5% | +2.6% | +0.9% | 0.9% | 6.93 | +156 |
+| CCI Trend | XRP | 1d | 7.35 | 30 | +22.3% | +19.4% | +2.4% | 1.8% | 6.87 | +141 |
+| Keltner Breakout L+S | XRP | 1d | 6.68 | 12 | +25.5% | +22.6% | +2.4% | 6.2% | 6.56 | -222 |
+| TRIX Trend L+S | ETH | 1d | 6.53 | 12 | +15.1% | +10.4% | +5.0% | 3.6% | 6.42 | +529 |
+| Turtle 20/10 | DOGE | 1d | 5.30 | 11 | +18.2% | +17.6% | +0.5% | 5.4% | 5.18 | -262 |
+| MA price vs 200 L+S | XRP | 1d | 4.94 | 13 | +20.7% | +18.2% | +2.0% | 18.2% | 4.84 | -480 |
+| MA price vs 50 | XRP | 1d | 4.89 | 29 | +30.7% | +29.8% | +0.6% | 10.6% | 4.71 | -788 |
+| Turtle 55/20 L+S | ETH | 1d | 4.88 | 14 | +15.2% | +10.2% | +3.4% | 3.6% | 4.75 | +354 |
+| Chandelier Breakout | SOL | 1d | 4.77 | 15 | +4.6% | +3.1% | +1.4% | 1.5% | 4.50 | +45 |
+| Heikin-Ashi Trend L+S | DOGE | 1d | 4.10 | 17 | +5.2% | +4.9% | +0.3% | 1.6% | 3.90 | -126 |
+| Momentum 60 L+S | ETH | 1d | 4.07 | 20 | +8.6% | +2.2% | +6.4% | 1.8% | 3.85 | +93 |
+| Turtle 20/10 L+S | DOGE | 1d | 4.01 | 26 | +24.1% | +18.4% | +4.7% | 5.5% | 3.92 | +186 |
+| Turtle 20/10 L+S | XRP | 1d | 3.96 | 27 | +50.1% | +42.3% | +5.5% | 9.9% | 3.87 | -757 |
+| Bollinger Breakout L+S | DOGE | 1d | 3.88 | 29 | +19.2% | +15.4% | +2.9% | 2.8% | 3.79 | +217 |
+| MA 5/150 L+S | XRP | 1d | 3.84 | 15 | +19.0% | +16.3% | +3.1% | 14.8% | 3.79 | -655 |
+| Momentum 60 L+S | ADA | 1d | 3.84 | 20 | +16.1% | +10.6% | +6.1% | 6.9% | 3.77 | -91 |
+| Donchian 10 | XRP | 1d | 3.83 | 41 | +107.1% | +95.9% | +5.3% | 14.9% | 3.64 | -1,356 |
+| Crash Rebound | XRP | 4h | 3.42 | 21 | +4.5% | +4.4% | +0.1% | 1.2% | 3.25 | +187 |
+| MA 20/100 L+S | ETH | 1d | 3.30 | 15 | +10.5% | +4.2% | +6.2% | 3.4% | 3.24 | +122 |
+| Turtle 55/20 | XRP | 4h | 3.22 | 42 | +125.6% | +109.6% | +7.6% | 22.0% | 3.10 | -3,587 |
+| Elder Impulse L+S | XRP | 1d | 3.20 | 66 | +30.9% | +29.3% | +1.1% | 8.8% | 3.07 | -668 |
+| Elder Impulse L+S | SOL | 1d | 3.09 | 65 | +14.9% | +3.5% | +10.8% | 2.0% | 2.94 | +622 |
+| Aroon Trend L+S | DOGE | 1d | 3.06 | 18 | +13.0% | +9.2% | +3.5% | 4.2% | 3.02 | -196 |
+| Turtle 55/20 L+S | BTC | 1d | 3.04 | 15 | +11.5% | +4.2% | +7.0% | 3.8% | 2.93 | -206 |
+| Hull Trend L+S | XRP | 1d | 3.02 | 23 | +19.8% | +25.0% | +1.4% | 8.7% | 2.95 | -943 |
+
+## Limits
+
+- **Selection.** 30 passes out of 1,236 tries (2.4%) is roughly what luck
+  alone produces when you scan this many fat-tailed trend systems. Expect
+  most of them to paper trade at a profit factor well under 3. Paper trading
+  is how to find out which, if any, are real.
+- **One coin, one rally.** 16 of the 30 trade XRP, and most of their profit
+  is the same November 2024 - January 2025 rise. BTC passed only once
+  (Turtle 55/20, profit factor 3.04).
+- **Fading.** The median return was +17.8% in the first half and +2.7% in the
+  second half. The second halves only just passed.
+- **Few big trades.** 18 of the 30 lose money without their 3 best trades.
+  Daily setups average under 20 trades in nearly 3 years.
+- Funding, liquidation and liquidity are not modelled. Paper Lab prices are
+  Delta's real market, but the demo account trades on testnet.
+
+## What changed
+
+- 13 new strategy modules on a shared base (`strategies/_rules.py`): ATR
+  stop, optional Chandelier trail, closed candles, and exits that act even
+  when an exchange stop is resting.
+- `data/paper_presets.json` holds the 30 setups and their backtest numbers.
+  The Paper Lab's "Researched strategies" card, or
+  `POST /api/paper-lab/presets`, starts every preset that is not running yet.
+- The Paper Lab allows 100 tests (was 60). Tests on the same coin and
+  timeframe now share one candle download per cycle: 90 tests made 8
+  requests per cycle against Delta's live API.
+
+---
+
 # Strategy research — 2026-12-10
 
 Goal: find strategies worth paper testing next to Trend Combo 4H. Result: one

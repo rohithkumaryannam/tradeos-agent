@@ -1121,6 +1121,37 @@ async def create_paper_test(request: Request):
         return _bad(e)
 
 
+# Declared before /api/paper-lab/{test_id}, which would otherwise match "presets".
+@app.get("/api/paper-lab/presets")
+def paper_presets():
+    return {"presets": lab.presets(), "max": paper_lab.MAX_TESTS, "tests": len(lab.tests)}
+
+
+@app.post("/api/paper-lab/presets")
+async def add_paper_presets(request: Request):
+    """Start every researched preset that is not running yet (or only `keys`)."""
+    try:
+        body = await request.json() if await request.body() else {}
+        keys = body.get("keys") if isinstance(body, dict) else None
+        if keys is not None and not isinstance(keys, list):
+            raise ValueError("keys must be a list")
+        wanted = [p for p in paper_lab.load_presets() if keys is None or p["key"] in keys]
+        if not wanted:
+            raise ValueError("no matching presets")
+        risk = agent.risk_settings()
+        requests = [backtest_lab.validate(
+            {"symbol": p["symbol"], "strategy": p["strategy"], "params": p["params"],
+             "resolution": p["resolution"], "risk_pct": p.get("risk_pct", 1.0), "label": p["label"]},
+            risk=risk, default_risk_pct=agent.s.risk.risk_per_trade_pct) for p in wanted]
+        result = await run_in_threadpool(lab.add_presets, requests)
+        if result["added"]:
+            _audit("paper_lab.presets", f"{len(result['added'])} tests",
+                   after=[{"id": t["id"], "label": t["label"], "symbol": t["symbol"]} for t in result["added"]])
+        return result
+    except (ValueError, TypeError, RuntimeError) as e:
+        return _bad(e)
+
+
 @app.get("/api/paper-lab/{test_id}")
 def paper_test(test_id: str):
     try:

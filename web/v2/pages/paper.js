@@ -1,6 +1,6 @@
 import { html, useState, useEffect, useRef } from "../lib/preact.js";
 import { Button, Card, Stat, Badge, Select, Field, NumberInput, Toggle, Empty, Callout, SideChip, Pnl, CoinIcon, confirmDialog, cx } from "../lib/ui.js";
-import { useStore, act, slotFor, store, refreshTrades } from "../lib/store.js";
+import { useStore, act, slotFor, store, refreshTrades, toast } from "../lib/store.js";
 import { api, fmtUsd, fmtPct, fmtPrice, fmtDur, fmtTime, isNum, tone, strategyLabel, timeAgo, paramInfo, sameValue } from "../lib/util.js";
 import { AreaChart, CompareChart } from "../lib/charts.js";
 import { cumulativePnl, applyToDemo } from "../lib/widgets.js";
@@ -81,6 +81,36 @@ function NewTest({ onCreated, full, copyTag }) {
     ${meta && Object.keys(meta.params || {}).length > 0 && html`<details><summary class="label" style="cursor:pointer;margin-bottom:10px">Strategy parameters</summary><${ParamFields} defaults=${meta.params} vals=${vals} setVals=${setVals} /></details>`}
     ${!meta?.full_balance && html`<div class="row"><div class="grow"><b style="font-size:13px">Exit like the demo account</b><div class="faint" style="font-size:12px">Stop-loss and take-profit close trades. Turn off to also follow the strategy's own exit signals.</div></div><${Toggle} checked=${liveExits} onChange=${setLiveExits} /></div>`}
     <${Button} variant="primary" size="lg" block icon="play" loading=${busy} disabled=${!sym || !meta || busy || full} onClick=${create}>${full ? "Test limit reached" : "Start paper trading"}</${Button}>
+  </div></${Card}>`;
+}
+
+/** Researched setups (data/paper_presets.json): add every one not yet running. */
+function Presets({ count, max, onAdded }) {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api(`${LAB}/presets`).then(setData).catch(() => {});
+  useEffect(() => { load(); }, [count]);
+  const presets = data?.presets || [];
+  if (!presets.length) return null;
+  const waiting = presets.filter((p) => !p.running);
+  const room = Math.max(0, (max ?? data.max) - count);
+  const add = async () => {
+    setBusy(true);
+    const r = await act(() => api(`${LAB}/presets`, { method: "POST", body: {} }), { fail: "Couldn't add the researched strategies", refresh: false });
+    setBusy(false);
+    if (!r) return;
+    const notes = [r.already_running && `${r.already_running} already running`, r.no_room && `${r.no_room} skipped: test limit reached`, r.failed?.length && `${r.failed.length} failed: ${r.failed[0].error}`].filter(Boolean);
+    toast(`${r.added.length} researched strateg${r.added.length === 1 ? "y" : "ies"} now paper trading`, { body: notes.join(" · "), tone: r.added.length ? "up" : "warn", icon: r.added.length ? "check" : "alert" });
+    load(); onAdded();
+  };
+  return html`<${Card} title="Researched strategies" icon="flask" sub=${`${presets.length} setups with a backtest profit factor of 3 or more`}><div class="stack">
+    <div class="faint" style="font-size:12.5px">Each passed on Delta's history since 2024 (profit factor ≥ 3, at least 10 trades, profitable in both halves, still ≥ 2 with doubled costs). That is a filter on the past, not a promise: most were picked from ${data?.tested ?? "many"} tries and rest on a few big trades. Paper trading shows which ones hold up.</div>
+    <div class="table-wrap" style="max-height:300px"><table class="t compact"><thead><tr><th>Setup</th><th class="r">PF</th></tr></thead>
+      <tbody>${presets.map((p) => html`<tr key=${p.key} title=${`${p.source}. Backtest ${p.backtest.from} to ${p.backtest.to}; max drawdown ${p.backtest.max_drawdown_pct}%; with doubled costs PF ${p.backtest.profit_factor_double_costs}`}>
+        <td style="white-space:normal"><b>${strategyLabel(p.strategy)}</b><div class="faint" style="font-size:12px">${p.symbol} · ${p.resolution} · ${p.label.split(" · ")[0]}${p.running ? html` · <span class="up">running</span>` : ""}</div></td>
+        <td class="r"><b class="num">${p.backtest.profit_factor}</b><div class="faint num" style="font-size:12px">${p.backtest.trades} trades</div></td></tr>`)}</tbody></table></div>
+    <${Button} variant="primary" block icon="plus" loading=${busy} disabled=${busy || !waiting.length || !room} onClick=${add}>
+      ${!waiting.length ? "All researched strategies are running" : !room ? "Test limit reached" : `Paper trade ${Math.min(waiting.length, room)} of them`}</${Button}>
   </div></${Card}>`;
 }
 
@@ -177,7 +207,10 @@ export default function Paper({ search }) {
     <div class="page-head"><div><h2>Paper Lab</h2><p>Try other strategies with pretend money while the main bot keeps trading. Each test has its own balance, uses real Delta prices, and never places an order.</p></div></div>
     ${failed && html`<${Callout} tone="warn" icon="alert" title="Couldn't load paper tests">${failed}</${Callout}>`}
     <div class="grid g-lab">
-      <${NewTest} copyTag=${copyTag} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
+      <div class="stack" style="min-width:0">
+        <${NewTest} copyTag=${copyTag} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
+        <${Presets} count=${tests.length} max=${data?.max} onAdded=${load} />
+      </div>
       <div class="stack" style="min-width:0">
         <${Compare} tests=${tests} focus=${current} />
         <${Card} title="Running tests" sub=${tests.length ? "Best return first. Pick one to see its trades" : ""} flush>

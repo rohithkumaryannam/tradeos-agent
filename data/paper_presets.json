@@ -1,0 +1,741 @@
+{
+ "generated": "2026-12-15",
+ "method": "Every combination of the researched strategies, 6 coins (BTC ETH SOL XRP DOGE ADA) and 1h/4h/1d candles was replayed on all Delta India history through the engine's own backtest (1% risk, 5 bps fee + 2 bps slippage per side, closed candles, next-open fills, exits by the exchange-style stop). Kept: profit factor >= 3, >= 10 trades, profitable in both halves of the window, profit factor >= 2 with doubled costs. See docs/strategy-research.md.",
+ "tested": 1236,
+ "presets": [
+  {
+   "key": "turtle_breakout-55-20-ls-xrp-1d",
+   "label": "Turtle 55/20 L+S \u00b7 backtest PF 10.0",
+   "strategy": "turtle_breakout",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "entry_n": 55,
+    "exit_n": 20,
+    "shorts": true
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-07-04",
+    "to": "2026-12-15",
+    "trades": 10,
+    "profit_factor": 10.02,
+    "return_pct": 27.1,
+    "max_drawdown_pct": 7.7,
+    "win_rate": 70.0,
+    "first_half_return_pct": 18.0,
+    "second_half_return_pct": 7.8,
+    "profit_factor_double_costs": 9.84,
+    "net_without_best_3_trades": 89
+   }
+  },
+  {
+   "key": "abs_momentum-60-l-xrp-1d",
+   "label": "Momentum 60 \u00b7 backtest PF 8.8",
+   "strategy": "abs_momentum",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "lookback_n": 60,
+    "shorts": false
+   },
+   "source": "Moskowitz, Ooi & Pedersen, Time Series Momentum (2012); Liu & Tsyvinski (2021)",
+   "backtest": {
+    "from": "2024-07-07",
+    "to": "2026-12-15",
+    "trades": 34,
+    "profit_factor": 8.84,
+    "return_pct": 32.5,
+    "max_drawdown_pct": 11.9,
+    "win_rate": 38.2,
+    "first_half_return_pct": 31.7,
+    "second_half_return_pct": 0.6,
+    "profit_factor_double_costs": 8.31,
+    "net_without_best_3_trades": -186
+   }
+  },
+  {
+   "key": "donchian_trend-20-l-xrp-1d",
+   "label": "Donchian 20 \u00b7 backtest PF 8.4",
+   "strategy": "donchian_trend",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": false
+   },
+   "source": "Zarattini, Pagani & Barbon, Catching Crypto Trends (2025)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 16,
+    "profit_factor": 8.37,
+    "return_pct": 64.5,
+    "max_drawdown_pct": 17.5,
+    "win_rate": 50.0,
+    "first_half_return_pct": 61.4,
+    "second_half_return_pct": 1.9,
+    "profit_factor_double_costs": 8.04,
+    "net_without_best_3_trades": -506
+   }
+  },
+  {
+   "key": "turtle_breakout-20-10-l-xrp-1d",
+   "label": "Turtle 20/10 \u00b7 backtest PF 8.4",
+   "strategy": "turtle_breakout",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": false
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 11,
+    "profit_factor": 8.36,
+    "return_pct": 52.2,
+    "max_drawdown_pct": 9.9,
+    "win_rate": 36.4,
+    "first_half_return_pct": 50.9,
+    "second_half_return_pct": 0.9,
+    "profit_factor_double_costs": 8.19,
+    "net_without_best_3_trades": -594
+   }
+  },
+  {
+   "key": "bollinger_breakout-default-l-xrp-1d",
+   "label": "Bollinger Breakout \u00b7 backtest PF 8.1",
+   "strategy": "bollinger_breakout",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": false
+   },
+   "source": "John Bollinger, Bollinger on Bollinger Bands (2001)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 14,
+    "profit_factor": 8.05,
+    "return_pct": 28.7,
+    "max_drawdown_pct": 5.6,
+    "win_rate": 50.0,
+    "first_half_return_pct": 27.6,
+    "second_half_return_pct": 0.9,
+    "profit_factor_double_costs": 7.86,
+    "net_without_best_3_trades": -228
+   }
+  },
+  {
+   "key": "crash_rebound-default-l-eth-4h",
+   "label": "Crash Rebound \u00b7 backtest PF 7.8",
+   "strategy": "crash_rebound",
+   "symbol": "ETHUSD",
+   "resolution": "4h",
+   "params": {},
+   "source": "QuantifiedStrategies, Bitcoin crash strategy; De Bondt & Thaler (1985)",
+   "backtest": {
+    "from": "2024-03-27",
+    "to": "2026-12-15",
+    "trades": 16,
+    "profit_factor": 7.79,
+    "return_pct": 3.5,
+    "max_drawdown_pct": 0.9,
+    "win_rate": 68.8,
+    "first_half_return_pct": 2.6,
+    "second_half_return_pct": 0.9,
+    "profit_factor_double_costs": 6.93,
+    "net_without_best_3_trades": 156
+   }
+  },
+  {
+   "key": "cci_trend-default-l-xrp-1d",
+   "label": "CCI Trend \u00b7 backtest PF 7.3",
+   "strategy": "cci_trend",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": false
+   },
+   "source": "Donald Lambert, Commodities magazine (1980)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 30,
+    "profit_factor": 7.35,
+    "return_pct": 22.3,
+    "max_drawdown_pct": 1.8,
+    "win_rate": 33.3,
+    "first_half_return_pct": 19.4,
+    "second_half_return_pct": 2.4,
+    "profit_factor_double_costs": 6.87,
+    "net_without_best_3_trades": 141
+   }
+  },
+  {
+   "key": "keltner_breakout-default-ls-xrp-1d",
+   "label": "Keltner Breakout L+S \u00b7 backtest PF 6.7",
+   "strategy": "keltner_breakout",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Chester Keltner (1960), ATR form by Linda Raschke",
+   "backtest": {
+    "from": "2024-06-27",
+    "to": "2026-12-15",
+    "trades": 12,
+    "profit_factor": 6.68,
+    "return_pct": 25.5,
+    "max_drawdown_pct": 6.2,
+    "win_rate": 50.0,
+    "first_half_return_pct": 22.6,
+    "second_half_return_pct": 2.4,
+    "profit_factor_double_costs": 6.56,
+    "net_without_best_3_trades": -222
+   }
+  },
+  {
+   "key": "trix_trend-default-ls-eth-1d",
+   "label": "TRIX Trend L+S \u00b7 backtest PF 6.5",
+   "strategy": "trix_trend",
+   "symbol": "ETHUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Jack Hutson, Stocks & Commodities (1983)",
+   "backtest": {
+    "from": "2024-06-13",
+    "to": "2026-12-15",
+    "trades": 12,
+    "profit_factor": 6.53,
+    "return_pct": 15.1,
+    "max_drawdown_pct": 3.6,
+    "win_rate": 75.0,
+    "first_half_return_pct": 10.4,
+    "second_half_return_pct": 5.0,
+    "profit_factor_double_costs": 6.42,
+    "net_without_best_3_trades": 529
+   }
+  },
+  {
+   "key": "turtle_breakout-20-10-l-doge-1d",
+   "label": "Turtle 20/10 \u00b7 backtest PF 5.3",
+   "strategy": "turtle_breakout",
+   "symbol": "DOGEUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": false
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-06-08",
+    "to": "2026-12-15",
+    "trades": 11,
+    "profit_factor": 5.3,
+    "return_pct": 18.2,
+    "max_drawdown_pct": 5.4,
+    "win_rate": 45.5,
+    "first_half_return_pct": 17.6,
+    "second_half_return_pct": 0.5,
+    "profit_factor_double_costs": 5.18,
+    "net_without_best_3_trades": -262
+   }
+  },
+  {
+   "key": "ma_cross-pricevs200-ls-xrp-1d",
+   "label": "MA price vs 200 L+S \u00b7 backtest PF 4.9",
+   "strategy": "ma_cross",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "fast": 1,
+    "slow": 200,
+    "shorts": true
+   },
+   "source": "Brock, Lakonishok & LeBaron (1992); Faber (2007); Grayscale (2023)",
+   "backtest": {
+    "from": "2024-11-06",
+    "to": "2026-12-15",
+    "trades": 13,
+    "profit_factor": 4.94,
+    "return_pct": 20.7,
+    "max_drawdown_pct": 18.2,
+    "win_rate": 30.8,
+    "first_half_return_pct": 18.2,
+    "second_half_return_pct": 2.0,
+    "profit_factor_double_costs": 4.84,
+    "net_without_best_3_trades": -480
+   }
+  },
+  {
+   "key": "ma_cross-pricevs50-l-xrp-1d",
+   "label": "MA price vs 50 \u00b7 backtest PF 4.9",
+   "strategy": "ma_cross",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "fast": 1,
+    "slow": 50,
+    "shorts": false
+   },
+   "source": "Brock, Lakonishok & LeBaron (1992); Faber (2007); Grayscale (2023)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 29,
+    "profit_factor": 4.89,
+    "return_pct": 30.7,
+    "max_drawdown_pct": 10.6,
+    "win_rate": 10.3,
+    "first_half_return_pct": 29.8,
+    "second_half_return_pct": 0.6,
+    "profit_factor_double_costs": 4.71,
+    "net_without_best_3_trades": -788
+   }
+  },
+  {
+   "key": "turtle_breakout-55-20-ls-eth-1d",
+   "label": "Turtle 55/20 L+S \u00b7 backtest PF 4.9",
+   "strategy": "turtle_breakout",
+   "symbol": "ETHUSD",
+   "resolution": "1d",
+   "params": {
+    "entry_n": 55,
+    "exit_n": 20,
+    "shorts": true
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-05-01",
+    "to": "2026-12-15",
+    "trades": 14,
+    "profit_factor": 4.88,
+    "return_pct": 15.2,
+    "max_drawdown_pct": 3.6,
+    "win_rate": 71.4,
+    "first_half_return_pct": 10.2,
+    "second_half_return_pct": 3.4,
+    "profit_factor_double_costs": 4.75,
+    "net_without_best_3_trades": 354
+   }
+  },
+  {
+   "key": "chandelier_breakout-default-l-sol-1d",
+   "label": "Chandelier Breakout \u00b7 backtest PF 4.8",
+   "strategy": "chandelier_breakout",
+   "symbol": "SOLUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": false
+   },
+   "source": "LeBeau & Lucas (1992); Alexander Elder (2002)",
+   "backtest": {
+    "from": "2024-06-08",
+    "to": "2026-12-15",
+    "trades": 15,
+    "profit_factor": 4.77,
+    "return_pct": 4.6,
+    "max_drawdown_pct": 1.5,
+    "win_rate": 53.3,
+    "first_half_return_pct": 3.1,
+    "second_half_return_pct": 1.4,
+    "profit_factor_double_costs": 4.5,
+    "net_without_best_3_trades": 45
+   }
+  },
+  {
+   "key": "heikin_ashi_trend-default-ls-doge-1d",
+   "label": "Heikin-Ashi Trend L+S \u00b7 backtest PF 4.1",
+   "strategy": "heikin_ashi_trend",
+   "symbol": "DOGEUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Dan Valcu, Stocks & Commodities (2004)",
+   "backtest": {
+    "from": "2024-09-13",
+    "to": "2026-12-15",
+    "trades": 17,
+    "profit_factor": 4.1,
+    "return_pct": 5.2,
+    "max_drawdown_pct": 1.6,
+    "win_rate": 41.2,
+    "first_half_return_pct": 4.9,
+    "second_half_return_pct": 0.3,
+    "profit_factor_double_costs": 3.9,
+    "net_without_best_3_trades": -126
+   }
+  },
+  {
+   "key": "abs_momentum-60-ls-eth-1d",
+   "label": "Momentum 60 L+S \u00b7 backtest PF 4.1",
+   "strategy": "abs_momentum",
+   "symbol": "ETHUSD",
+   "resolution": "1d",
+   "params": {
+    "lookback_n": 60,
+    "shorts": true
+   },
+   "source": "Moskowitz, Ooi & Pedersen, Time Series Momentum (2012); Liu & Tsyvinski (2021)",
+   "backtest": {
+    "from": "2024-05-04",
+    "to": "2026-12-15",
+    "trades": 20,
+    "profit_factor": 4.07,
+    "return_pct": 8.6,
+    "max_drawdown_pct": 1.8,
+    "win_rate": 50.0,
+    "first_half_return_pct": 2.2,
+    "second_half_return_pct": 6.4,
+    "profit_factor_double_costs": 3.85,
+    "net_without_best_3_trades": 93
+   }
+  },
+  {
+   "key": "turtle_breakout-20-10-ls-doge-1d",
+   "label": "Turtle 20/10 L+S \u00b7 backtest PF 4.0",
+   "strategy": "turtle_breakout",
+   "symbol": "DOGEUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-06-08",
+    "to": "2026-12-15",
+    "trades": 26,
+    "profit_factor": 4.01,
+    "return_pct": 24.1,
+    "max_drawdown_pct": 5.5,
+    "win_rate": 50.0,
+    "first_half_return_pct": 18.4,
+    "second_half_return_pct": 4.7,
+    "profit_factor_double_costs": 3.92,
+    "net_without_best_3_trades": 186
+   }
+  },
+  {
+   "key": "turtle_breakout-20-10-ls-xrp-1d",
+   "label": "Turtle 20/10 L+S \u00b7 backtest PF 4.0",
+   "strategy": "turtle_breakout",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 27,
+    "profit_factor": 3.96,
+    "return_pct": 50.1,
+    "max_drawdown_pct": 9.9,
+    "win_rate": 29.6,
+    "first_half_return_pct": 42.3,
+    "second_half_return_pct": 5.5,
+    "profit_factor_double_costs": 3.87,
+    "net_without_best_3_trades": -757
+   }
+  },
+  {
+   "key": "bollinger_breakout-default-ls-doge-1d",
+   "label": "Bollinger Breakout L+S \u00b7 backtest PF 3.9",
+   "strategy": "bollinger_breakout",
+   "symbol": "DOGEUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "John Bollinger, Bollinger on Bollinger Bands (2001)",
+   "backtest": {
+    "from": "2024-06-08",
+    "to": "2026-12-15",
+    "trades": 29,
+    "profit_factor": 3.88,
+    "return_pct": 19.2,
+    "max_drawdown_pct": 2.8,
+    "win_rate": 51.7,
+    "first_half_return_pct": 15.4,
+    "second_half_return_pct": 2.9,
+    "profit_factor_double_costs": 3.79,
+    "net_without_best_3_trades": 217
+   }
+  },
+  {
+   "key": "ma_cross-5-150-ls-xrp-1d",
+   "label": "MA 5/150 L+S \u00b7 backtest PF 3.8",
+   "strategy": "ma_cross",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "fast": 5,
+    "slow": 150,
+    "shorts": true
+   },
+   "source": "Brock, Lakonishok & LeBaron (1992); Faber (2007); Grayscale (2023)",
+   "backtest": {
+    "from": "2024-09-17",
+    "to": "2026-12-15",
+    "trades": 15,
+    "profit_factor": 3.84,
+    "return_pct": 19.0,
+    "max_drawdown_pct": 14.8,
+    "win_rate": 33.3,
+    "first_half_return_pct": 16.3,
+    "second_half_return_pct": 3.1,
+    "profit_factor_double_costs": 3.79,
+    "net_without_best_3_trades": -655
+   }
+  },
+  {
+   "key": "abs_momentum-60-ls-ada-1d",
+   "label": "Momentum 60 L+S \u00b7 backtest PF 3.8",
+   "strategy": "abs_momentum",
+   "symbol": "ADAUSD",
+   "resolution": "1d",
+   "params": {
+    "lookback_n": 60,
+    "shorts": true
+   },
+   "source": "Moskowitz, Ooi & Pedersen, Time Series Momentum (2012); Liu & Tsyvinski (2021)",
+   "backtest": {
+    "from": "2024-07-16",
+    "to": "2026-12-15",
+    "trades": 20,
+    "profit_factor": 3.84,
+    "return_pct": 16.1,
+    "max_drawdown_pct": 6.9,
+    "win_rate": 55.0,
+    "first_half_return_pct": 10.6,
+    "second_half_return_pct": 6.1,
+    "profit_factor_double_costs": 3.77,
+    "net_without_best_3_trades": -91
+   }
+  },
+  {
+   "key": "donchian_trend-10-l-xrp-1d",
+   "label": "Donchian 10 \u00b7 backtest PF 3.8",
+   "strategy": "donchian_trend",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "lookback": 10,
+    "shorts": false
+   },
+   "source": "Zarattini, Pagani & Barbon, Catching Crypto Trends (2025)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 41,
+    "profit_factor": 3.83,
+    "return_pct": 107.1,
+    "max_drawdown_pct": 14.9,
+    "win_rate": 29.3,
+    "first_half_return_pct": 95.9,
+    "second_half_return_pct": 5.3,
+    "profit_factor_double_costs": 3.64,
+    "net_without_best_3_trades": -1356
+   }
+  },
+  {
+   "key": "crash_rebound-default-l-xrp-4h",
+   "label": "Crash Rebound \u00b7 backtest PF 3.4",
+   "strategy": "crash_rebound",
+   "symbol": "XRPUSD",
+   "resolution": "4h",
+   "params": {},
+   "source": "QuantifiedStrategies, Bitcoin crash strategy; De Bondt & Thaler (1985)",
+   "backtest": {
+    "from": "2024-05-30",
+    "to": "2026-12-15",
+    "trades": 21,
+    "profit_factor": 3.42,
+    "return_pct": 4.5,
+    "max_drawdown_pct": 1.2,
+    "win_rate": 71.4,
+    "first_half_return_pct": 4.4,
+    "second_half_return_pct": 0.1,
+    "profit_factor_double_costs": 3.25,
+    "net_without_best_3_trades": 187
+   }
+  },
+  {
+   "key": "ma_cross-20-100-ls-eth-1d",
+   "label": "MA 20/100 L+S \u00b7 backtest PF 3.3",
+   "strategy": "ma_cross",
+   "symbol": "ETHUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Brock, Lakonishok & LeBaron (1992); Faber (2007); Grayscale (2023)",
+   "backtest": {
+    "from": "2024-05-26",
+    "to": "2026-12-15",
+    "trades": 15,
+    "profit_factor": 3.3,
+    "return_pct": 10.5,
+    "max_drawdown_pct": 3.4,
+    "win_rate": 53.3,
+    "first_half_return_pct": 4.2,
+    "second_half_return_pct": 6.2,
+    "profit_factor_double_costs": 3.24,
+    "net_without_best_3_trades": 122
+   }
+  },
+  {
+   "key": "turtle_breakout-55-20-l-xrp-4h",
+   "label": "Turtle 55/20 \u00b7 backtest PF 3.2",
+   "strategy": "turtle_breakout",
+   "symbol": "XRPUSD",
+   "resolution": "4h",
+   "params": {
+    "entry_n": 55,
+    "exit_n": 20,
+    "shorts": false
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-05-30",
+    "to": "2026-12-15",
+    "trades": 42,
+    "profit_factor": 3.22,
+    "return_pct": 125.6,
+    "max_drawdown_pct": 22.0,
+    "win_rate": 19.0,
+    "first_half_return_pct": 109.6,
+    "second_half_return_pct": 7.6,
+    "profit_factor_double_costs": 3.1,
+    "net_without_best_3_trades": -3587
+   }
+  },
+  {
+   "key": "elder_impulse-default-ls-xrp-1d",
+   "label": "Elder Impulse L+S \u00b7 backtest PF 3.2",
+   "strategy": "elder_impulse",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Alexander Elder, Come Into My Trading Room (2002)",
+   "backtest": {
+    "from": "2024-08-16",
+    "to": "2026-12-15",
+    "trades": 66,
+    "profit_factor": 3.2,
+    "return_pct": 30.9,
+    "max_drawdown_pct": 8.8,
+    "win_rate": 24.2,
+    "first_half_return_pct": 29.3,
+    "second_half_return_pct": 1.1,
+    "profit_factor_double_costs": 3.07,
+    "net_without_best_3_trades": -668
+   }
+  },
+  {
+   "key": "elder_impulse-default-ls-sol-1d",
+   "label": "Elder Impulse L+S \u00b7 backtest PF 3.1",
+   "strategy": "elder_impulse",
+   "symbol": "SOLUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Alexander Elder, Come Into My Trading Room (2002)",
+   "backtest": {
+    "from": "2024-08-14",
+    "to": "2026-12-15",
+    "trades": 65,
+    "profit_factor": 3.09,
+    "return_pct": 14.9,
+    "max_drawdown_pct": 2.0,
+    "win_rate": 41.5,
+    "first_half_return_pct": 3.5,
+    "second_half_return_pct": 10.8,
+    "profit_factor_double_costs": 2.94,
+    "net_without_best_3_trades": 622
+   }
+  },
+  {
+   "key": "aroon_trend-default-ls-doge-1d",
+   "label": "Aroon Trend L+S \u00b7 backtest PF 3.1",
+   "strategy": "aroon_trend",
+   "symbol": "DOGEUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Tushar Chande, Stocks & Commodities (1995)",
+   "backtest": {
+    "from": "2024-06-10",
+    "to": "2026-12-15",
+    "trades": 18,
+    "profit_factor": 3.06,
+    "return_pct": 13.0,
+    "max_drawdown_pct": 4.2,
+    "win_rate": 55.6,
+    "first_half_return_pct": 9.2,
+    "second_half_return_pct": 3.5,
+    "profit_factor_double_costs": 3.02,
+    "net_without_best_3_trades": -196
+   }
+  },
+  {
+   "key": "turtle_breakout-55-20-ls-btc-1d",
+   "label": "Turtle 55/20 L+S \u00b7 backtest PF 3.0",
+   "strategy": "turtle_breakout",
+   "symbol": "BTCUSD",
+   "resolution": "1d",
+   "params": {
+    "entry_n": 55,
+    "exit_n": 20,
+    "shorts": true
+   },
+   "source": "Curtis Faith, Way of the Turtle (2007)",
+   "backtest": {
+    "from": "2024-03-23",
+    "to": "2026-12-15",
+    "trades": 15,
+    "profit_factor": 3.04,
+    "return_pct": 11.5,
+    "max_drawdown_pct": 3.8,
+    "win_rate": 53.3,
+    "first_half_return_pct": 4.2,
+    "second_half_return_pct": 7.0,
+    "profit_factor_double_costs": 2.93,
+    "net_without_best_3_trades": -206
+   }
+  },
+  {
+   "key": "hull_trend-default-ls-xrp-1d",
+   "label": "Hull Trend L+S \u00b7 backtest PF 3.0",
+   "strategy": "hull_trend",
+   "symbol": "XRPUSD",
+   "resolution": "1d",
+   "params": {
+    "shorts": true
+   },
+   "source": "Alan Hull (2005)",
+   "backtest": {
+    "from": "2024-06-24",
+    "to": "2026-12-15",
+    "trades": 23,
+    "profit_factor": 3.02,
+    "return_pct": 19.8,
+    "max_drawdown_pct": 8.7,
+    "win_rate": 17.4,
+    "first_half_return_pct": 25.0,
+    "second_half_return_pct": 1.4,
+    "profit_factor_double_costs": 2.95,
+    "net_without_best_3_trades": -943
+   }
+  }
+ ]
+}
