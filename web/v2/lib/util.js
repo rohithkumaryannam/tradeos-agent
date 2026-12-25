@@ -270,6 +270,7 @@ const PARAM_INFO = {
   min_move_pct: ["Minimum move", "%", ""],
   drop_pct: ["Drop", "%", "Buys after the price fell at least this much over the lookback."],
   hold: ["Hold", "candles", "Sells this many candles after the last crash signal."],
+  with_4h_trend: ["4h trend filter", "", "Only take a trade in the direction of the 4-hour trend."],
   min_stop_pct: ["Closest stop", "%", "Skips a trade whose stop is nearer than this, because fees and slippage would eat too much of its risk."],
 };
 export function paramInfo(key) {

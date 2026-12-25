@@ -1,3 +1,32 @@
+# Strategy research — 2026-12-25: Donchian Breakout 15m on XRP
+
+Goal: a smarter exit for Donchian Breakout. Result: **no exit change passed;
+filtering the entries did.** Entries and exits were replayed on six coins from
+late 2023 or 2024, with 5 bps fee + 2 bps slippage per side.
+
+- Exits tried with the same entries: other targets, break-even, locked profit,
+  ATR and channel trailing stops. None beat the fixed 8R target on 4 of 6
+  coins to the end of 2025 with a smaller drawdown.
+- What passed: take a breakout only with the 4-hour trend (`with_4h_trend`),
+  only with a stop at least 0.93% away (`min_stop_pct`), target 20R
+  (`fallback_tp_mult`). Chosen on data to the end of 2025.
+
+Through the app's own engine, $10,000, 1% risk, compounding:
+
+| Coin | Current: return / worst DD | Filtered: return / worst DD | Filtered, double costs |
+| --- | ---: | ---: | ---: |
+| XRP | -74.7% / 80.6% | +24.5% / 35.3% | +4.4% |
+| BTC | -84.3% / 88.4% | +31.6% / 40.3% | +17.5% |
+| ETH | -61.5% / 79.6% | +50.0% / 43.5% | +22.4% |
+| SOL | -30.8% / 57.7% | -13.8% / 56.9% | -31.9% |
+| DOGE | -17.7% / 66.3% | +92.2% / 38.2% | +51.3% |
+| ADA | -80.7% / 81.0% | +29.4% / 44.3% | -1.5% |
+
+Limits: only 7% of filtered XRP trades win and the longest losing run is 27.
+XRP in 2026 is break-even (+0R over 53 trades). The filters are off by default.
+
+---
+
 # Strategy research — 2026-12-15: BTC BMS and setups like it
 
 Goal: BTC BMS made +15% in its first five days on paper. Find out whether that

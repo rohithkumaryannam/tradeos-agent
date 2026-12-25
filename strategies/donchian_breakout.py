@@ -29,6 +29,11 @@ catches moves earlier but has a lower win rate (commonly 35-45%) and depends
 on a few large winners to offset many small losses. Long losing streaks are
 expected even when the edge is real.
 
+Two optional filters, off by default (tested in docs/strategy-research.md,
+2026-12-25): with_4h_trend takes a breakout only in the direction of the 4-hour
+trend, and min_stop_pct skips one whose stop is so close that fees and
+slippage eat much of the risk.
+
 Ported from a Freqtrade strategy. Ran on 15m candles originally; works on
 higher timeframes too if you want a slower/less noisy variant — adjust
 supported_resolutions below.
@@ -42,6 +47,7 @@ from __future__ import annotations
 
 from core.indicators import adx, atr
 from strategies.base import BaseStrategy, Signal, Action
+from strategies.bms_trend import trend_4h
 
 name = "donchian_breakout"
 
@@ -53,12 +59,15 @@ class Strategy(BaseStrategy):
 
     def __init__(self, entry_period=20, exit_period=10, volume_mult=1.2,
                  atr_period=14, atr_stop_mult=2.0, use_adx_filter=True,
-                 adx_period=14, adx_threshold=20, fallback_tp_mult=8.0, **kw):
+                 adx_period=14, adx_threshold=20, fallback_tp_mult=8.0,
+                 with_4h_trend=False, min_stop_pct=0.0, **kw):
         super().__init__(entry_period=entry_period, exit_period=exit_period,
                           volume_mult=volume_mult, atr_period=atr_period,
                           atr_stop_mult=atr_stop_mult, use_adx_filter=use_adx_filter,
                           adx_period=adx_period, adx_threshold=adx_threshold,
-                          fallback_tp_mult=fallback_tp_mult, **kw)
+                          fallback_tp_mult=fallback_tp_mult,
+                          with_4h_trend=with_4h_trend, min_stop_pct=min_stop_pct, **kw)
+        self.with_4h_trend, self.min_stop_pct = bool(with_4h_trend), float(min_stop_pct)
         self.entry_period, self.exit_period = entry_period, exit_period
         self.volume_mult = volume_mult
         self.atr_period, self.atr_stop_mult = atr_period, atr_stop_mult
@@ -67,10 +76,16 @@ class Strategy(BaseStrategy):
         self.fallback_tp_mult = fallback_tp_mult
         self.required_candles = max(entry_period, exit_period, atr_period,
                                      adx_period * 2, 20) + 10
+        # the indicators read the newest 300 candles; the 4h trend needs far
+        # more: about 240 4h closes for its EMA200
+        self.window = max(300, self.required_candles)
+        if self.with_4h_trend:
+            self.required_candles = 3900  # Delta returns at most 4,000 candles per request
 
     def generate(self, candles, position_side):
         if len(candles) < self.required_candles:
             return Signal(Action.HOLD, "warming up")
+        history, candles = candles, candles[-self.window:]
 
         highs = [float(c["high"]) for c in candles]
         lows = [float(c["low"]) for c in candles]
@@ -109,6 +124,15 @@ class Strategy(BaseStrategy):
         if atr_val is None:
             return Signal(Action.HOLD, "warming up")
         stop_dist = self.atr_stop_mult * atr_val
+
+        side = 1 if price > entry_hi else -1 if price < entry_lo else 0
+        if side and volume_ok and trend_ok:
+            if stop_dist / price * 100 < self.min_stop_pct:
+                return Signal(Action.HOLD, f"breakout skipped: stop closer than {self.min_stop_pct}%")
+            if self.with_4h_trend:
+                step = float(history[-1]["time"]) - float(history[-2]["time"])
+                if step >= 4 * 3600 or trend_4h(history) != side:
+                    return Signal(Action.HOLD, "breakout skipped: not in the direction of the 4h trend")
 
         if price > entry_hi and volume_ok and trend_ok:
             sl = price - stop_dist
