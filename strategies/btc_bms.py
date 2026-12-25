@@ -1,7 +1,8 @@
 """"BTC Brahmastra" / "BTC BMS" — a price-action zone-rejection scalp,
 ported from a narrated strategy description (no Pine source was available),
 so several specifics below are judgment calls, flagged where made. Runs on
-5m candles per the original description.
+5m candles per the original description; 15m is allowed for comparison (it also
+loses after costs in testing, though less).
 
 Rules, as given:
   1. Identify the trend.
@@ -67,7 +68,7 @@ def _engulfs(prev, cur):
 class Strategy(BaseStrategy):
     closed_candles_only = True
     preferred_resolution = "5m"
-    supported_resolutions = ("5m",)
+    supported_resolutions = ("5m", "15m")
 
     def __init__(self, swing_lookback=2, sl_buffer_pct=0.1, fallback_tp_mult=10.0, **kw):
         super().__init__(swing_lookback=swing_lookback, sl_buffer_pct=sl_buffer_pct,
