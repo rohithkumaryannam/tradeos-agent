@@ -271,6 +271,7 @@ const PARAM_INFO = {
   drop_pct: ["Drop", "%", "Buys after the price fell at least this much over the lookback."],
   hold: ["Hold", "candles", "Sells this many candles after the last crash signal."],
   with_4h_trend: ["4h trend filter", "", "Only take a trade in the direction of the 4-hour trend."],
+  smart_trail_atr: ["Smart trailing stop", "× ATR", "Replaces the take-profit with a stop that follows the price this many ATRs behind. 0 = off."],
   min_stop_pct: ["Closest stop", "%", "Skips a trade whose stop is nearer than this, because fees and slippage would eat too much of its risk."],
 };
 export function paramInfo(key) {

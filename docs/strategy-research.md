@@ -1,3 +1,30 @@
+# Strategy research — 2026-12-25: smart trailing stop
+
+`smart_trail_atr` (off by default, `strategies/_smart.py`) gives any strategy
+without its own trail a stop that follows the best price instead of a fixed
+target. Average return over 180 days on BTC, ETH, SOL and XRP, 1% risk:
+
+| Strategy | Current | 4 x ATR | 8 x ATR |
+| --- | ---: | ---: | ---: |
+| darkknight_sol | +3.0% | +6.3% | +8.8% |
+| time_series_momentum | -10.9% | -2.3% | +2.0% |
+| donchian_breakout | -44.6% | -35.9% | -11.9% |
+| bb_squeeze_breakout | -58.6% | -40.9% | -36.6% |
+| btc_trend_pullback | -51.9% | -27.8% | -40.1% |
+| rsi2_connors | -11.3% | -30.1% | -8.3% |
+| supertrend | -45.9% | -55.9% | -42.3% |
+| ny_4h_orb | -102.4% | -100.0% | -100.1% |
+| mean_reversion | -14.5% | -21.0% | -21.1% |
+| mean_reversion_scalp | -6.4% | -29.2% | -29.5% |
+| btc_bms | -82.6% | -90.8% | -90.8% |
+| mastermind | -82.5% | -84.9% | -84.1% |
+| ema_crossover | -87.5% | -99.1% | -97.9% |
+| range_fakeout_reversal | -17.0% | -89.5% | -74.1% |
+
+One 180-day window with no hold-out: a guide to what to paper test, not proof.
+
+---
+
 # Strategy research — 2026-12-25: Donchian Breakout 15m on XRP
 
 Goal: a smarter exit for Donchian Breakout. Result: **no exit change passed;

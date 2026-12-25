@@ -146,8 +146,13 @@ def strategy_meta(name: str) -> dict:
     import inspect
     strategy = load_strategy(name, {})
     doc = inspect.getdoc(importlib.import_module(f"strategies.{name}")) or ""
+    defaults = dict(strategy.params)
+    # strategies without a trailing stop of their own can be given one (strategies/_smart.py)
+    if not (hasattr(strategy, "trailing_stop") or getattr(strategy, "full_balance", False)
+            or name in ("combo", "paused")):
+        defaults["smart_trail_atr"] = 0.0
     return {
-        "defaults": dict(strategy.params),
+        "defaults": defaults,
         "resolution": getattr(strategy, "preferred_resolution", None),
         "resolutions": list(getattr(strategy, "supported_resolutions", None) or []),
         "required_candles": getattr(strategy, "required_candles", None),
