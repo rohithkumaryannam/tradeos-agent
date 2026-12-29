@@ -6,7 +6,9 @@ import { AreaChart, CompareChart } from "../lib/charts.js";
 import { cumulativePnl, applyToDemo } from "../lib/widgets.js";
 import { ParamFields } from "./backtest.js";
 
-const LAB = "/api/paper-lab";
+// ponytail: module-level, set by the page on render; one Paper page is shown at a time
+let Q = "";  // "?lab=2" on Paper Lab 2
+const lab = (path = "") => `/api/paper-lab${path}${Q}`;
 
 /** "Demo copy", plus whatever differs from the demo bot's slot. */
 function copyLabel(src, now) {
@@ -19,7 +21,7 @@ function copyLabel(src, now) {
   return (changed.length ? "Demo copy · " + changed.join(", ") : "Demo copy").slice(0, 60);
 }
 
-function NewTest({ onCreated, full, copyTag }) {
+function NewTest({ onCreated, full, copyTag, defaultEquity }) {
   const st = useStore();
   const catalog = (st.catalog || []).filter((c) => !["combo", "paused"].includes(c.name));
   const symbols = Object.keys(st.snap?.markets || {});
@@ -31,6 +33,7 @@ function NewTest({ onCreated, full, copyTag }) {
   const [vals, setVals] = useState({});
   const [risk, setRisk] = useState(1);
   const [equity, setEquity] = useState(10000);
+  useEffect(() => { if (defaultEquity) setEquity(defaultEquity); }, [defaultEquity]);
   const [liveExits, setLiveExits] = useState(true);
   const [busy, setBusy] = useState(false);
   const sym = symbol || symbols[0] || "";
@@ -60,7 +63,7 @@ function NewTest({ onCreated, full, copyTag }) {
     }));
     const label = source ? copyLabel(source, { strategy: strat, symbol: sym, resolution: tf || meta.resolution, risk: Number(risk), params }) : "";
     setBusy(true);
-    const r = await act(() => api(LAB, { method: "POST", body: { symbol: sym, strategy: strat, params, resolution: tf || undefined,
+    const r = await act(() => api(lab(), { method: "POST", body: { symbol: sym, strategy: strat, params, resolution: tf || undefined,
       risk_pct: Number(risk), equity: Number(equity), bracket_owns_exit: liveExits, label } }),
       { ok: `${strategyLabel(strat)} is now paper trading ${sym}`, fail: "Couldn't start the paper test", refresh: false });
     setBusy(false);
@@ -74,7 +77,7 @@ function NewTest({ onCreated, full, copyTag }) {
     <div class="grid g2 keep-sm">
       <${Field} label="Market"><${Select} value=${sym} onChange=${setSymbol} options=${symbols.map((x) => ({ value: x, label: x }))} /></${Field}>
       <${Field} label="Timeframe"><${Select} value=${tf || meta?.resolution || "15m"} onChange=${setTf} options=${resolutions} /></${Field}>
-      <${Field} label="Paper balance"><${NumberInput} size="sm" value=${equity} step="1000" suffix="$" onInput=${setEquity} /></${Field}>
+      <${Field} label="Paper balance"><${NumberInput} size="sm" value=${equity} step=${equity < 1000 ? 10 : 1000} suffix="$" onInput=${setEquity} /></${Field}>
       ${meta?.full_balance ? html`<${Field} label="Trade size"><div class="muted" style="font-size:13px;line-height:34px">Full balance, 1×</div></${Field}>`
         : html`<${Field} label="Risk per trade"><${NumberInput} size="sm" value=${risk} step="0.25" suffix="%" onInput=${setRisk} /></${Field}>`}
     </div>
@@ -88,7 +91,7 @@ function NewTest({ onCreated, full, copyTag }) {
 function Presets({ count, max, onAdded }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = () => api(`${LAB}/presets`).then(setData).catch(() => {});
+  const load = () => api(lab("/presets")).then(setData).catch(() => {});
   useEffect(() => { load(); }, [count]);
   const presets = data?.presets || [];
   if (!presets.length) return null;
@@ -96,7 +99,7 @@ function Presets({ count, max, onAdded }) {
   const room = Math.max(0, (max ?? data.max) - count);
   const add = async () => {
     setBusy(true);
-    const r = await act(() => api(`${LAB}/presets`, { method: "POST", body: {} }), { fail: "Couldn't add the researched strategies", refresh: false });
+    const r = await act(() => api(lab("/presets"), { method: "POST", body: {} }), { fail: "Couldn't add the researched strategies", refresh: false });
     setBusy(false);
     if (!r) return;
     const notes = [r.already_running && `${r.already_running} already running`, r.no_room && `${r.no_room} skipped: test limit reached`, r.failed?.length && `${r.failed.length} failed: ${r.failed[0].error}`].filter(Boolean);
@@ -118,19 +121,19 @@ function Detail({ test, reload, onDeleted }) {
   const [full, setFull] = useState(null);
   useEffect(() => {
     let on = true;
-    api(`${LAB}/${test.id}`).then((r) => on && setFull(r)).catch(() => {});
+    api(lab(`/${test.id}`)).then((r) => on && setFull(r)).catch(() => {});
     return () => { on = false; };
   }, [test.id, test.trades]);
   const history = full?.id === test.id ? full.history : [];
   const name = `${strategyLabel(test.strategy)} on ${test.symbol}`;
   const p = test.position;
-  const run = (action, ok) => act(() => api(`${LAB}/${test.id}/${action}`, { method: "POST" }), { ok, refresh: false }).then(reload);
+  const run = (action, ok) => act(() => api(lab(`/${test.id}/${action}`), { method: "POST" }), { ok, refresh: false }).then(reload);
   const close = async () => {
     if (await confirmDialog({ title: `Close this paper ${test.symbol} trade?`, confirm: "Close paper trade", body: "Only the simulated trade closes. Your demo account is not touched." })) run("close", "Paper trade closed");
   };
   const remove = async () => {
     if (!(await confirmDialog({ title: `Delete ${name}?`, tone: "danger", confirm: "Delete test", body: `Its ${test.trades} paper trade${test.trades === 1 ? "" : "s"} and balance are deleted for good. Your demo account is not touched.` }))) return;
-    if (await act(() => api(`${LAB}/${test.id}`, { method: "DELETE" }), { ok: "Paper test deleted", refresh: false })) onDeleted();
+    if (await act(() => api(lab(`/${test.id}`), { method: "DELETE" }), { ok: "Paper test deleted", refresh: false })) onDeleted();
   };
 
   return html`<div class="stack">
@@ -193,22 +196,26 @@ function Compare({ tests, focus }) {
   </${Card}>`;
 }
 
-export default function Paper({ search }) {
+export default function Paper({ search, params }) {
+  const second = params?.lab === 2;
+  Q = second ? "?lab=2" : "";
   const copyTag = new URLSearchParams(search || "").get("copy") || "";
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState("");
   const [picked, setPicked] = useState("");
-  const load = () => api(LAB).then((r) => { setData(r); setFailed(""); }).catch((e) => setFailed(e.message));
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  const load = () => api(lab()).then((r) => { setData(r); setFailed(""); }).catch((e) => setFailed(e.message));
+  useEffect(() => { setData(null); setPicked(""); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [second]);
   const tests = [...(data?.tests || [])].sort((a, b) => b.return_pct - a.return_pct);
   const current = tests.find((t) => t.id === picked) || tests[0];
 
   return html`<div class="stack">
-    <div class="page-head"><div><h2>Paper Lab</h2><p>Try other strategies with pretend money while the main bot keeps trading. Each test has its own balance, uses real Delta prices, and never places an order.</p></div></div>
+    <div class="page-head"><div><h2>${second ? "Paper Lab 2" : "Paper Lab"}</h2><p>${second
+      ? `A rehearsal for a small live account: new tests start with ${fmtUsd(data?.default_equity ?? 0, { d: 2 })}, about ₹10,000. Kept apart from Paper Lab, with its own ${data?.max ?? 100} tests.`
+      : "Try other strategies with pretend money while the main bot keeps trading. Each test has its own balance, uses real Delta prices, and never places an order."}</p></div></div>
     ${failed && html`<${Callout} tone="warn" icon="alert" title="Couldn't load paper tests">${failed}</${Callout}>`}
     <div class="grid g-lab">
       <div class="stack" style="min-width:0">
-        <${NewTest} copyTag=${copyTag} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
+        <${NewTest} copyTag=${copyTag} defaultEquity=${data?.default_equity} full=${data && tests.length >= data.max} onCreated=${(id) => { setPicked(id); load(); }} />
         <${Presets} count=${tests.length} max=${data?.max} onAdded=${load} />
       </div>
       <div class="stack" style="min-width:0">

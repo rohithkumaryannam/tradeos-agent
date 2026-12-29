@@ -196,3 +196,25 @@ def test_every_strategy_can_run_as_a_paper_test():
         test = lab.create(params)
         assert test["resolution"] == (strategy_meta(name)["resolution"] or "15m"), name
         lab.delete(test["id"])
+
+
+def test_paper_lab_2_is_a_separate_lab_with_its_own_balance(monkeypatch):
+    server = importlib.import_module("server")
+    monkeypatch.setattr(server, "AUTH_TOKEN", "")
+    monkeypatch.setattr(server, "lab", PaperLab(client=Feed()))
+    monkeypatch.setattr(server, "lab2", PaperLab(client=Feed(), suffix="_2", default_equity=117.65))
+    client = TestClient(server.app)
+    made = client.post("/api/paper-lab?lab=2", json={"symbol": "BTCUSD", "strategy": "trend_combo_4h"})
+    assert made.status_code == 200, made.text
+    assert made.json()["test"]["equity"] == 117.65
+    test_id = made.json()["test"]["id"]
+    assert client.get("/api/paper-lab").json()["tests"] == []
+    second = client.get("/api/paper-lab?lab=2").json()
+    assert [t["id"] for t in second["tests"]] == [test_id] and second["default_equity"] == 117.65
+    assert client.get(f"/api/paper-lab/{test_id}").status_code == 404
+    assert client.get(f"/api/paper-lab/{test_id}?lab=2").status_code == 200
+    assert client.get("/api/paper-lab?lab=3").status_code == 400
+    assert paper_lab.PATH.with_name("paper_lab_2.json").exists()
+    assert not paper_lab.PATH.exists()
+    assert client.delete(f"/api/paper-lab/{test_id}?lab=2").json() == {"deleted": True}
+    assert client.get("/paper2").status_code == 200

@@ -20,6 +20,7 @@ export const ROUTES = [
   { path: "/risk", page: "risk", title: "Risk", icon: "shield", group: "Control", key: "r" },
   { path: "/backtest", page: "backtest", title: "Backtest Lab", icon: "flask", group: "Control", key: "b" },
   { path: "/paper", page: "paper", title: "Paper Lab", icon: "bot", group: "Control", key: "l" },
+  { path: "/paper2", page: "paper", title: "Paper Lab 2", icon: "bot", group: "Control", key: "2", params: { lab: 2 } },
   { path: "/checks", page: "checks", title: "Checks", icon: "target", group: "Control", key: "c" },
   { path: "/journal", page: "journal", title: "Journal", icon: "book", group: "Insights", key: "j" },
   { path: "/analytics", page: "analytics", title: "Analytics", icon: "pie", group: "Insights", key: "a" },
@@ -37,7 +38,7 @@ function resolve(pathname) {
   const parts = path.split("/").filter(Boolean);
   if (parts[0] === "trade" && parts[1]) return { route: ROUTES[1], params: { symbol: decodeURIComponent(parts[1]).toUpperCase() }, path };
   const route = ROUTES.find((r) => r.path === path) || ROUTES[0];
-  return { route, params: {}, path: route.path };
+  return { route, params: route.params || {}, path: route.path };
 }
 
 export function navigate(to, { replace = false } = {}) {

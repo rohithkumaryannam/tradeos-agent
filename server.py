@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Optional
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Form, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Form, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -110,6 +110,16 @@ def _preload_overrides(s: Settings):
 _preload_overrides(settings)
 agent = Agent(settings)
 lab = paper_lab.PaperLab()
+# Paper Lab 2: a rehearsal for a small live account of ₹10,000. Delta India
+# settles in INR at its own fixed USD rate; 85 is an assumption.
+INR_PER_USD = 85
+lab2 = paper_lab.PaperLab(suffix="_2", default_equity=round(10_000 / INR_PER_USD, 2))
+
+
+def _lab(n: int) -> paper_lab.PaperLab:
+    if n not in (1, 2):
+        raise ValueError("lab must be 1 or 2")
+    return lab if n == 1 else lab2
 
 
 def _health_pause(tag: str, reason: str):
@@ -130,10 +140,11 @@ slot_checks = strategy_checks.Checks(agent, _health_pause)
 @asynccontextmanager
 async def lifespan(app):
     _resume_from_state()
-    try:
-        lab.start()
-    except Exception:  # paper tests must never stop the live bot from booting
-        log.exception("paper lab did not start")
+    for book in (lab, lab2):
+        try:
+            book.start()
+        except Exception:  # paper tests must never stop the live bot from booting
+            log.exception("paper lab%s did not start", book.suffix)
     try:
         slot_checks.start()
     except Exception:  # nor may the strategy checks
@@ -142,6 +153,7 @@ async def lifespan(app):
         yield
     finally:
         lab.stop()
+        lab2.stop()
         slot_checks.stop()
         with runner._control:  # so a heartbeat cannot re-take what we release
             runner._stop.set()
@@ -1103,19 +1115,29 @@ async def strategy_checks_compare(request: Request):
 
 
 # ── paper lab: other strategies on paper accounts, beside the live bot ──
+LabNo = Query(1, alias="lab")  # ?lab=2 is Paper Lab 2
+
+
 @app.get("/api/paper-lab")
-def paper_tests():
-    return {"tests": lab.list(), "max": paper_lab.MAX_TESTS}
+def paper_tests(n: int = LabNo):
+    try:
+        book = _lab(n)
+    except ValueError as e:
+        return _bad(e)
+    return {"tests": book.list(), "max": paper_lab.MAX_TESTS, "default_equity": book.default_equity}
 
 
 @app.post("/api/paper-lab")
-async def create_paper_test(request: Request):
+async def create_paper_test(request: Request, n: int = LabNo):
     try:
+        book = _lab(n)
         body = await request.json()
+        if isinstance(body, dict):
+            body.setdefault("equity", book.default_equity)
         params = backtest_lab.validate(body, risk=agent.risk_settings(),
                                        default_risk_pct=agent.s.risk.risk_per_trade_pct)
-        test = await run_in_threadpool(lab.create, params)
-        _audit("paper_lab.create", test["id"], after=test)
+        test = await run_in_threadpool(book.create, params)
+        _audit(f"paper_lab{book.suffix}.create", test["id"], after=test)
         return {"test": test}
     except (ValueError, TypeError, RuntimeError) as e:
         return _bad(e)
@@ -1123,14 +1145,19 @@ async def create_paper_test(request: Request):
 
 # Declared before /api/paper-lab/{test_id}, which would otherwise match "presets".
 @app.get("/api/paper-lab/presets")
-def paper_presets():
-    return {"presets": lab.presets(), "max": paper_lab.MAX_TESTS, "tests": len(lab.tests)}
+def paper_presets(n: int = LabNo):
+    try:
+        book = _lab(n)
+    except ValueError as e:
+        return _bad(e)
+    return {"presets": book.presets(), "max": paper_lab.MAX_TESTS, "tests": len(book.tests)}
 
 
 @app.post("/api/paper-lab/presets")
-async def add_paper_presets(request: Request):
+async def add_paper_presets(request: Request, n: int = LabNo):
     """Start every researched preset that is not running yet (or only `keys`)."""
     try:
+        book = _lab(n)
         body = await request.json() if await request.body() else {}
         keys = body.get("keys") if isinstance(body, dict) else None
         if keys is not None and not isinstance(keys, list):
@@ -1141,11 +1168,12 @@ async def add_paper_presets(request: Request):
         risk = agent.risk_settings()
         requests = [backtest_lab.validate(
             {"symbol": p["symbol"], "strategy": p["strategy"], "params": p["params"],
-             "resolution": p["resolution"], "risk_pct": p.get("risk_pct", 1.0), "label": p["label"]},
+             "resolution": p["resolution"], "risk_pct": p.get("risk_pct", 1.0), "label": p["label"],
+             "equity": book.default_equity},
             risk=risk, default_risk_pct=agent.s.risk.risk_per_trade_pct) for p in wanted]
-        result = await run_in_threadpool(lab.add_presets, requests)
+        result = await run_in_threadpool(book.add_presets, requests)
         if result["added"]:
-            _audit("paper_lab.presets", f"{len(result['added'])} tests",
+            _audit(f"paper_lab{book.suffix}.presets", f"{len(result['added'])} tests",
                    after=[{"id": t["id"], "label": t["label"], "symbol": t["symbol"]} for t in result["added"]])
         return result
     except (ValueError, TypeError, RuntimeError) as e:
@@ -1153,18 +1181,21 @@ async def add_paper_presets(request: Request):
 
 
 @app.get("/api/paper-lab/{test_id}")
-def paper_test(test_id: str):
+def paper_test(test_id: str, n: int = LabNo):
     try:
-        return lab.detail(test_id)
+        return _lab(n).detail(test_id)
     except KeyError:
         return _bad(ValueError("unknown paper test"), 404)
+    except ValueError as e:
+        return _bad(e)
 
 
 @app.post("/api/paper-lab/{test_id}/{action}")
-def paper_test_action(test_id: str, action: str):
+def paper_test_action(test_id: str, action: str, n: int = LabNo):
     try:
-        test = lab.action(test_id, action)
-        _audit(f"paper_lab.{action}", test_id)
+        book = _lab(n)
+        test = book.action(test_id, action)
+        _audit(f"paper_lab{book.suffix}.{action}", test_id)
         return {"test": test}
     except KeyError:
         return _bad(ValueError("unknown paper test"), 404)
@@ -1173,12 +1204,15 @@ def paper_test_action(test_id: str, action: str):
 
 
 @app.delete("/api/paper-lab/{test_id}")
-def delete_paper_test(test_id: str):
+def delete_paper_test(test_id: str, n: int = LabNo):
     try:
-        _audit("paper_lab.delete", test_id, before=lab.delete(test_id))
+        book = _lab(n)
+        _audit(f"paper_lab{book.suffix}.delete", test_id, before=book.delete(test_id))
         return {"deleted": True}
     except KeyError:
         return _bad(ValueError("unknown paper test"), 404)
+    except ValueError as e:
+        return _bad(e)
 
 
 # ── WebSocket push ──
@@ -1205,7 +1239,7 @@ async def ws(socket: WebSocket):
 UI_ROUTES = (
     "/", "/dashboard", "/overview", "/trade", "/trade/{symbol}", "/markets",
     "/positions", "/orders", "/strategies", "/risk", "/journal", "/trades",
-    "/analytics", "/backtest", "/paper", "/checks", "/ai", "/jarvis", "/activity", "/feed", "/system",
+    "/analytics", "/backtest", "/paper", "/paper2", "/checks", "/ai", "/jarvis", "/activity", "/feed", "/system",
     "/health", "/settings", "/bots",
 )
 

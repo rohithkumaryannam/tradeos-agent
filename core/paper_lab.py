@@ -227,23 +227,31 @@ class PaperTest(Agent):
 
 
 class PaperLab:
-    def __init__(self, client=None):
+    def __init__(self, client=None, suffix: str = "", default_equity: float = 10_000):
+        """`suffix` names a second, separate lab (its own file, tests and limit);
+        `default_equity` is the balance a new test starts with unless given."""
         self.client = client or LabClient()
+        self.suffix = suffix
+        self.default_equity = default_equity
         self.tests: dict[str, PaperTest] = {}
         self._unloadable: list[dict] = []  # kept on disk, e.g. strategy file removed
         self._lock = threading.Lock()      # guards self.tests and the file
         self._saved = None
         self._stop = threading.Event()
 
+    @property
+    def path(self) -> Path:  # resolved on use, so tests can point PATH elsewhere
+        return PATH.with_name(f"{PATH.stem}{self.suffix}{PATH.suffix}")
+
     # ── lifecycle ──
     def load(self):
         try:
-            rows = json.loads(PATH.read_text())
+            rows = json.loads(self.path.read_text())
         except FileNotFoundError:
             return
         except ValueError:
-            os.replace(PATH, PATH.with_suffix(".bad"))
-            log.error("unreadable paper lab file moved to %s", PATH.with_suffix(".bad"))
+            os.replace(self.path, self.path.with_suffix(".bad"))
+            log.error("unreadable paper lab file moved to %s", self.path.with_suffix(".bad"))
             return
         with db.offline(), self._lock:
             self.tests, self._unloadable = {}, []
@@ -257,7 +265,7 @@ class PaperLab:
     def start(self):
         self.load()
         self._stop = threading.Event()
-        threading.Thread(target=self._loop, args=(self._stop,), daemon=True, name="paper-lab").start()
+        threading.Thread(target=self._loop, args=(self._stop,), daemon=True, name=f"paper-lab{self.suffix}").start()
 
     def stop(self):
         self._stop.set()
@@ -288,10 +296,10 @@ class PaperLab:
             text = json.dumps(rows)
             if text == self._saved:
                 return
-            PATH.parent.mkdir(parents=True, exist_ok=True)
-            tmp = PATH.with_suffix(".tmp")
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
             tmp.write_text(text)
-            os.replace(tmp, PATH)
+            os.replace(tmp, self.path)
             self._saved = text
 
     # ── dashboard actions ──
