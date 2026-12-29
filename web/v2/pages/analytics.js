@@ -5,7 +5,7 @@ import { useStore } from "../lib/store.js";
 import { fmtUsd, fmtNum, fmtDur, isNum, tone, parseTs, strategyLabel, groupBy } from "../lib/util.js";
 import { AreaChart } from "../lib/charts.js";
 import { cumulativePnl } from "../lib/widgets.js";
-import { REASON, summarize } from "./journal.js";
+import { REASON, summarize, ResetStats, StatsSince } from "./journal.js";
 
 function Bars({ items, fmt = (v) => fmtUsd(v, { sign: true }), labelWidth }) {
   const max = Math.max(1e-9, ...items.map((i) => Math.abs(i.value)));
@@ -130,7 +130,8 @@ export default function Analytics() {
   return html`<div class="stack">
     <div class="page-head"><div><h2>Analytics</h2><p>Performance from the trade journal. Ledger P&L — before exchange fees and funding.</p></div>
       <div class="row wrap"><div style="width:150px"><${Select} size="sm" value=${sym} onChange=${setSym} options=${[{ value: "", label: "All markets" }, ...symbols.map((x) => ({ value: x, label: x }))]} /></div>
-        <${Seg} size="sm" value=${range} onChange=${setRange} options=${[{ value: "7", label: "7D" }, { value: "30", label: "30D" }, { value: "90", label: "90D" }, { value: "all", label: "All" }]} /></div></div>
+        <${Seg} size="sm" value=${range} onChange=${setRange} options=${[{ value: "7", label: "7D" }, { value: "30", label: "30D" }, { value: "90", label: "90D" }, { value: "all", label: "All" }]} /><${ResetStats} /></div></div>
+    <${StatsSince} />
 
     ${!sum.n ? html`<div class="card"><${Empty} icon="pie" title="No closed trades in this range" body="Analytics fill in as trades close." /></div>` : html`
     <div class="kpis">

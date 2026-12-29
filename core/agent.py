@@ -188,6 +188,9 @@ class Agent:
 
         # structured completed-trade ledger (persists via the CSV log)
         self.trades: list[dict] = []
+        # Dashboard "Reset stats": win rate, P&L etc. count trades closed from
+        # here on (ISO UTC). The trades themselves are kept.
+        self.stats_since: str | None = None
         self.trade_history_limit = 5000
         self._load_trades_from_log()
 
@@ -1246,8 +1249,12 @@ class Agent:
             log.warning("could not reconcile %s closed trade from fills: %s", m.symbol, e)
             return False
 
+    def stat_trades(self) -> list[dict]:
+        since = self.stats_since
+        return [t for t in self.trades if not since or (t.get("exit_ts") or "") >= since]
+
     def _analytics(self) -> dict:
-        ts = self.trades
+        ts = self.stat_trades()
         n = len(ts)
         base = {"trades": 0, "wins": 0, "losses": 0, "win_rate": None,
                 "total_pnl": 0.0, "avg_win": None, "avg_loss": None,
@@ -2389,6 +2396,7 @@ class Agent:
                 "slots": self.slots(),
                 "engine": self.engine_settings(),
                 "analytics": self._analytics(),
+                "stats_since": self.stats_since,
                 "risk": {
                     "risk_per_trade_pct": self.s.risk.risk_per_trade_pct,
                     "stop_loss_pct": self.s.risk.stop_loss_pct,

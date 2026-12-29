@@ -583,3 +583,23 @@ def test_first_sync_after_restart_is_not_an_outside_change(tmp_path):
     client.get_positions.return_value = [{**held, "size": "-3"}]
     a._refresh_account(force=True)      # a real later change is still reported
     assert any("changed outside" in e["detail"] for e in a.recent)
+
+
+def test_reset_stats_counts_only_new_trades_and_can_be_undone(monkeypatch, tmp_path):
+    server = _server(monkeypatch, tmp_path)
+    client = TestClient(server.app)
+    old = {"symbol": "BTCUSD", "exit_ts": "2020-01-01T00:00:00+00:00", "pnl": -5.0, "win": False,
+           "r": -1.0, "reason": "SL", "strategy": "x"}
+    monkeypatch.setattr(server.agent, "trades", [old])
+    assert server.agent._analytics()["trades"] == 1
+    since = client.post("/api/stats/reset").json()["stats_since"]
+    assert since > old["exit_ts"]
+    assert client.get("/api/trades").json()["trades"] == []
+    assert client.get("/api/trades?all=1").json()["count"] == 1
+    assert server.agent._analytics()["trades"] == 0
+    assert server.state.load()["stats_since"] == since
+    new = dict(old, exit_ts="2999-01-01T00:00:00+00:00", pnl=3.0, win=True, r=1.0)
+    server.agent.trades.append(new)
+    assert server.agent._analytics()["trades"] == 1 and server.agent._analytics()["win_rate"] == 100.0
+    assert client.post("/api/stats/reset", json={"undo": True}).json()["stats_since"] is None
+    assert server.agent._analytics()["trades"] == 2

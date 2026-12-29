@@ -1,8 +1,8 @@
 import { html, useState, useMemo } from "../lib/preact.js";
 import { Icon } from "../lib/icons.js";
-import { Button, Card, Badge, Seg, Select, Pnl, Empty, SideChip, DrawerFrame, CoinIcon, cx } from "../lib/ui.js";
-import { useStore, openModal } from "../lib/store.js";
-import { fmtUsd, fmtPrice, fmtDur, fmtTime, fmtNum, isNum, tone, strategyLabel, download, toCSV, parseTs } from "../lib/util.js";
+import { Button, Card, Badge, Seg, Select, Pnl, Empty, SideChip, DrawerFrame, CoinIcon, confirmDialog, cx } from "../lib/ui.js";
+import { useStore, openModal, act, refreshTrades } from "../lib/store.js";
+import { api, fmtUsd, fmtPrice, fmtDur, fmtTime, fmtNum, isNum, tone, strategyLabel, download, toCSV, parseTs } from "../lib/util.js";
 
 export const REASON = { SL: ["Stop-loss", "down"], TP: ["Take-profit", "up"], manual: ["Manual", ""], exchange: ["Closed on Delta", ""], strategy: ["Strategy exit", "info"], backtest: ["Backtest end", ""] };
 
@@ -107,7 +107,8 @@ export default function Journal({ search }) {
 
   return html`<div class="stack">
     <div class="page-head"><div><h2>Trade journal</h2><p>Every closed trade with why it entered, why it exited, and how it did.</p></div>
-      <${Button} icon="download" onClick=${exportCsv} disabled=${!rows.length}>Export CSV</${Button}></div>
+      <div class="row wrap"><${ResetStats} /><${Button} icon="download" onClick=${exportCsv} disabled=${!rows.length}>Export CSV</${Button}></div></div>
+    <${StatsSince} />
     <div class="card">
       <div class="card-body filters">
         <${Seg} size="sm" value=${range} onChange=${setRange} options=${[{ value: "1", label: "24h" }, { value: "7", label: "7D" }, { value: "30", label: "30D" }, { value: "90", label: "90D" }, { value: "all", label: "All" }]} />
@@ -146,4 +147,23 @@ export default function Journal({ search }) {
           ${rows.length > limit && html`<div class="card-foot"><span class="muted grow">Showing ${limit} of ${rows.length}</span><${Button} size="sm" onClick=${() => setLimit(limit + 200)}>Show more</${Button}></div>`}`}
     </div>
   </div>`;
+}
+
+const resetStats = (undo) => act(() => api("/api/stats/reset", { method: "POST", body: undo ? { undo: true } : {} }),
+  { ok: undo ? "Counting every trade again" : "Stats reset: counting trades from now", fail: "Couldn't reset the stats" }).then(refreshTrades);
+
+/** "Reset stats": win rate, P&L and the journal count trades closed from now. Nothing is deleted. */
+export function ResetStats() {
+  const ask = async () => {
+    if (await confirmDialog({ title: "Reset stats from now?", confirm: "Reset stats",
+      body: "Win rate, P&L, profit factor and this journal will count only trades that close from now on. Old trades are kept, and you can count them again any time." })) resetStats(false);
+  };
+  return html`<${Button} icon="refresh" onClick=${ask}>Reset stats</${Button}>`;
+}
+
+export function StatsSince() {
+  const since = useStore().snap?.stats_since;
+  if (!since) return null;
+  return html`<div class="card pad row wrap" style="gap:12px;padding:10px 14px"><div class="grow faint" style="font-size:13px">Counting trades closed since <b>${fmtTime(since)}</b>. Older trades are kept but not counted.</div>
+    <${Button} size="sm" variant="ghost" onClick=${() => resetStats(true)}>Count all trades</${Button}></div>`;
 }

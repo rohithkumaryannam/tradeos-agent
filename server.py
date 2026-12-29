@@ -20,6 +20,7 @@ import re
 import socket
 import subprocess
 import threading
+from datetime import datetime, timezone
 import time
 from pathlib import Path
 from typing import Optional
@@ -458,6 +459,8 @@ def _resume_from_state():
     if "auto" in st:
         step("execution mode", lambda: agent.set_auto(st["auto"]))
     step("entry pause", lambda: agent.pause_entries(bool(st.get("entries_paused", False))))
+    if st.get("stats_since"):
+        agent.stats_since = str(st["stats_since"])
     if st.get("running"):
         def start():
             runner.start()
@@ -1042,12 +1045,27 @@ def reset_paper():
 
 
 @app.get("/api/trades")
-def all_trades():
-    """The full in-memory trade ledger (journal + analytics)."""
+def all_trades(all: bool = False):
+    """The trade ledger (journal + analytics): trades closed since the last
+    stats reset, or every trade with ?all=1."""
     # No engine lock: records are only appended and this copy is atomic, so it
     # never waits behind a cycle that is waiting on the exchange.
-    trades = list(agent.trades)
-    return {"trades": trades, "count": len(trades)}
+    trades = list(agent.trades) if all else agent.stat_trades()
+    return {"trades": trades, "count": len(trades), "stats_since": agent.stats_since}
+
+
+@app.post("/api/stats/reset")
+async def reset_stats(request: Request):
+    """Start win rate, P&L and the journal afresh from now ({"undo": true}
+    counts every trade again). Nothing is deleted."""
+    body = await request.json() if await request.body() else {}
+    before = agent.stats_since
+    agent.stats_since = None if isinstance(body, dict) and body.get("undo") else \
+        datetime.now(timezone.utc).isoformat(timespec="seconds")
+    state.save(stats_since=agent.stats_since)
+    _runtime_cache["at"] = 0.0
+    _audit("stats.reset", "trades", before=before, after=agent.stats_since)
+    return {"stats_since": agent.stats_since}
 
 
 @app.get("/api/audit")
